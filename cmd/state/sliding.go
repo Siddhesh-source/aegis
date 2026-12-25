@@ -3,7 +3,7 @@ package main
 import (
 	"math/rand/v2"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
 
 type study struct {

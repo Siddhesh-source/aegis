@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
 
 // The clock and the expiry of the scripts, moved into the replay's own time.

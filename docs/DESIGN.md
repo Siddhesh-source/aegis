@@ -16,7 +16,7 @@ flowchart TB
     N2["Node 2"]
   end
   subgraph Control["Control plane"]
-    CTL["aegisctl"]
+    CTL["sekictl"]
     C["Policy API"]
     P[("PostgreSQL: policies, audit")]
   end
@@ -29,7 +29,7 @@ flowchart TB
   P -.->|snapshots| N1 & N2
 ```
 
-**Two roles, one program.** `aegis` runs as data plane, control plane, or both. They scale and fail separately, but share code, so there is no second service to build. The strict backend and the policy store may be one PostgreSQL server or two.
+**Two roles, one program.** `seki` runs as data plane, control plane, or both. They scale and fail separately, but share code, so there is no second service to build. The strict backend and the policy store may be one PostgreSQL server or two.
 
 **A decision never reads the policy store.** Nodes answer from a snapshot in memory.
 

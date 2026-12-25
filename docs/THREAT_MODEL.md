@@ -4,7 +4,7 @@ A first version. T4, T5 and T6 test it, and T10 reviews it. **It has not been re
 
 ## What is protected
 
-Quotas of each namespace, policies and their history, credentials, and the availability of Aegis and Redis. Descriptor values may be personal data.
+Quotas of each namespace, policies and their history, credentials, and the availability of Seki and Redis. Descriptor values may be personal data.
 
 ## Boundaries
 
@@ -29,7 +29,7 @@ flowchart LR
 | M6 | An insider weakens a limit | Append-only audit, reason required | T6 |
 | M7 | A request or a lease is replayed | TLS; request ID bound to its content; fencing | T3, T8 |
 | M8 | Forged load signals lower a limit | Own permission; floor and ceiling | T9 |
-| M9 | A flood on Aegis itself | Bounded queues, share per namespace, shedding | T5 |
+| M9 | A flood on Seki itself | Bounded queues, share per namespace, shedding | T5 |
 | M10 | Secrets or personal data in logs, metrics, traces | Hashing, redaction, a test that searches for them | T4 |
 | M11 | A bad dependency or build step | Pinned actions, scans, SBOM, signatures | T1, T10 |
 | M12 | Causing a failure to profit from `open` | `closed` or `strict` for sensitive limits; alarm on degraded decisions | T5 |

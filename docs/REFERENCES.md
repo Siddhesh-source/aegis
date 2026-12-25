@@ -1,6 +1,6 @@
 # References
 
-What was read on 2026-12-25, and what Aegis takes from it. Statements are summaries of the linked pages.
+What was read on 2026-12-25, and what Seki takes from it. Statements are summaries of the linked pages.
 
 | Source | What it says | What we do |
 |---|---|---|

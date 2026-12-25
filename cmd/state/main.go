@@ -22,9 +22,9 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/algorithm/replay"
-	"github.com/Siddhesh-source/aegis/internal/evidence"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm/replay"
+	"github.com/Siddhesh-source/seki/internal/evidence"
 )
 
 func main() {
@@ -131,7 +131,7 @@ func bytesPerKey(ctx context.Context, rdb *redis.Client, keys, run int, _ uint64
 		wg.Go(func() {
 			for i := w; i < keys && errs[w] == nil; i += len(errs) {
 				// As long as a real key: a prefix and 128 bits of a hash.
-				key := fmt.Sprintf("aegis:{%016x%016x}", run, i)
+				key := fmt.Sprintf("seki:{%016x%016x}", run, i)
 				_, errs[w] = scripts.Decide(ctx, rdb, algorithm.Request{Counts: []algorithm.Count{{Key: key, Limit: limit}}, Cost: 1})
 			}
 		})

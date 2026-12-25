@@ -7,9 +7,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/algorithm/replay"
-	"github.com/Siddhesh-source/aegis/internal/testenv"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm/replay"
+	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
 // The functions are compared with the same models as the scripts.

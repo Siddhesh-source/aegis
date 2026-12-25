@@ -1,6 +1,6 @@
-# Aegis
+# Seki
 
-A distributed rate limiter in Go with Redis and PostgreSQL. Module: `github.com/Siddhesh-source/aegis`.
+A distributed rate limiter in Go with Redis and PostgreSQL. Module: `github.com/Siddhesh-source/seki`.
 
 ## Read first
 1. [`RULES.md`](RULES.md): binding, all of it.

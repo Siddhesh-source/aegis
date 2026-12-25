@@ -9,7 +9,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
 
 // Bounds of docs/API.md §8, and of one set.

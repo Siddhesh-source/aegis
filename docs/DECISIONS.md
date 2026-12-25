@@ -153,3 +153,9 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 2026-12-25
 **Context:** a primary can die, or only be out of reach and come back.
 **Choice:** 20 failovers under load for each backend, half of each sort. What callers were told is compared with what the backend still counts. For Redis the loss is published; for PostgreSQL any loss fails the test.
+
+### D-026 · The project is called Seki
+2026-12-26
+**Context:** the project was called Aegis, a name that many other programs use. The owner chose a new one.
+**Choice:** rename everything before the first release: repository, module, program, Redis keys, PostgreSQL schema and metrics. Nobody runs it yet, so nothing has to be migrated. Commits and pull requests before this one keep the old name.
+**The name:** a seki (関) was a checkpoint on the roads of old Japan, where travellers had to show their permits.

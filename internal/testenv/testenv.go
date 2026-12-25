@@ -49,7 +49,7 @@ type Backend struct {
 	proxy  string // address of the proxy's own API
 }
 
-// Redis starts one Redis, with the settings that Aegis asks for.
+// Redis starts one Redis, with the settings that Seki asks for.
 func Redis(t testing.TB) *Backend {
 	t.Helper()
 	return start(t, redisImage, 6379, nil,
@@ -198,13 +198,13 @@ func samePorts(t testing.TB, n int) (ports, addrs []string, bindings dockernet.P
 // built once, under a lock, and its name changes with its content.
 func image(t testing.TB, base string) string {
 	t.Helper()
-	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "aegis-test-image.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "seki-test-image.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	must(t, "lock the images", err)
 	defer lock.Close() // unlocks
 	must(t, "lock the images", syscall.Flock(int(lock.Fd()), syscall.LOCK_EX))
 
 	name, tag, _ := strings.Cut(base, ":")
-	name, tag = "aegis-test-"+name, fmt.Sprintf("%s-%.6x", tag, sha256.Sum256(dockerfile))
+	name, tag = "seki-test-"+name, fmt.Sprintf("%s-%.6x", tag, sha256.Sum256(dockerfile))
 	c := docker(t)
 	defer c.Close()
 	if _, err := c.ImageInspect(t.Context(), name+":"+tag); err == nil {
@@ -230,7 +230,7 @@ func image(t testing.TB, base string) string {
 }
 
 func buildLog() io.Writer {
-	if os.Getenv("AEGIS_BUILD_LOG") != "" {
+	if os.Getenv("SEKI_BUILD_LOG") != "" {
 		return os.Stderr
 	}
 	return io.Discard

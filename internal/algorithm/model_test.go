@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/bound"
+	"github.com/Siddhesh-source/seki/internal/bound"
 )
 
 const second = int64(1e6)

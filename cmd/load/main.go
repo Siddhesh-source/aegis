@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/evidence"
-	"github.com/Siddhesh-source/aegis/internal/load"
+	"github.com/Siddhesh-source/seki/internal/evidence"
+	"github.com/Siddhesh-source/seki/internal/load"
 )
 
 func main() {

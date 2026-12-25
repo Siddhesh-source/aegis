@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/policy"
-	"github.com/Siddhesh-source/aegis/internal/storage"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/storage"
 )
 
 // Reason says why a decision is what it is. docs/API.md §1 lists them.
@@ -187,7 +187,7 @@ func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
 	if id != "" {
 		id = "caller:" + id
 	} else if len(parts) > 1 {
-		id = "aegis:" + rand.Text() // so that nothing is given back twice
+		id = "seki:" + rand.Text() // so that nothing is given back twice
 	}
 	for _, p := range parts {
 		if err := p.request.Validate(); err != nil { // before any part counts

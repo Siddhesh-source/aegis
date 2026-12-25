@@ -15,9 +15,9 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/algorithm/replay"
-	"github.com/Siddhesh-source/aegis/internal/testenv"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm/replay"
+	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
 func connect(t *testing.T, addr string) *redis.Client {

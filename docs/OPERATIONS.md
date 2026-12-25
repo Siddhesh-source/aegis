@@ -1,6 +1,6 @@
 # Operations
 
-The plan for running Aegis. A runbook counts only after it has been practised (T10).
+The plan for running Seki. A runbook counts only after it has been practised (T10).
 
 ## 1. Ways to run it
 
@@ -31,14 +31,14 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 
 | Metric | Labels |
 |---|---|
-| `aegis_decisions_total` | namespace, policy, outcome, reason, degraded |
-| `aegis_decision_seconds` | interface, outcome |
-| `aegis_backend_seconds`, `aegis_backend_errors_total` | backend, operation |
-| `aegis_breaker_state`, `aegis_pool_waiting`, `aegis_queue_depth` | backend |
-| `aegis_new_keys_total` | namespace |
-| `aegis_policy_version`, `aegis_policy_age_seconds` | namespace |
-| `aegis_leases`, `aegis_lease_wasted_tokens_total` | kind |
-| `aegis_adaptive_limit`, `aegis_region_budget` | policy, region |
+| `seki_decisions_total` | namespace, policy, outcome, reason, degraded |
+| `seki_decision_seconds` | interface, outcome |
+| `seki_backend_seconds`, `seki_backend_errors_total` | backend, operation |
+| `seki_breaker_state`, `seki_pool_waiting`, `seki_queue_depth` | backend |
+| `seki_new_keys_total` | namespace |
+| `seki_policy_version`, `seki_policy_age_seconds` | namespace |
+| `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
+| `seki_adaptive_limit`, `seki_region_budget` | policy, region |
 
 **Never a label:** user, address, key, request ID. The hottest keys are available as hashes from a protected call, in a list of fixed size.
 

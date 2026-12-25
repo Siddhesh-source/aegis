@@ -8,18 +8,18 @@
 set -euo pipefail
 image=postgres:18.7
 if [ "${1:-}" = down ]; then
-  docker rm -f -v aegis-b05-a aegis-b05-b > /dev/null
-  docker network rm aegis-b05 > /dev/null
+  docker rm -f -v seki-b05-a seki-b05-b > /dev/null
+  docker network rm seki-b05 > /dev/null
   exit
 fi
 [ "${1:-}" = up ] || { sed -n '2,8p' "$0"; exit 1; }
-docker network create aegis-b05 > /dev/null
-docker run -d --name aegis-b05-a --network aegis-b05 -p 127.0.0.1:15432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image" \
+docker network create seki-b05 > /dev/null
+docker run -d --name seki-b05-a --network seki-b05 -p 127.0.0.1:15432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image" \
   postgres -c max_connections=100 > /dev/null
-until docker logs aegis-b05-a 2>&1 | grep -q 'init process complete' && docker exec aegis-b05-a pg_isready -q -h 127.0.0.1; do sleep 0.2; done
-docker exec -u postgres aegis-b05-a bash -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"; psql -qc "SELECT pg_reload_conf()" > /dev/null'
-docker run -d --name aegis-b05-b --network aegis-b05 -u postgres --entrypoint bash "$image" -c '
-  pg_basebackup -h aegis-b05-a -U postgres -D /var/lib/postgresql/standby -R -c fast && exec postgres -D /var/lib/postgresql/standby' > /dev/null
-docker exec -u postgres aegis-b05-a psql -qc "ALTER SYSTEM SET synchronous_standby_names = '*'" -c "SELECT pg_reload_conf()" > /dev/null
-until [ "$(docker exec -u postgres aegis-b05-a psql -Atc "SELECT count(*) FROM pg_stat_replication WHERE sync_state = 'sync'")" = 1 ]; do sleep 0.2; done
+until docker logs seki-b05-a 2>&1 | grep -q 'init process complete' && docker exec seki-b05-a pg_isready -q -h 127.0.0.1; do sleep 0.2; done
+docker exec -u postgres seki-b05-a bash -c 'echo "host replication all all trust" >> "$PGDATA/pg_hba.conf"; psql -qc "SELECT pg_reload_conf()" > /dev/null'
+docker run -d --name seki-b05-b --network seki-b05 -u postgres --entrypoint bash "$image" -c '
+  pg_basebackup -h seki-b05-a -U postgres -D /var/lib/postgresql/standby -R -c fast && exec postgres -D /var/lib/postgresql/standby' > /dev/null
+docker exec -u postgres seki-b05-a psql -qc "ALTER SYSTEM SET synchronous_standby_names = '*'" -c "SELECT pg_reload_conf()" > /dev/null
+until [ "$(docker exec -u postgres seki-b05-a psql -Atc "SELECT count(*) FROM pg_stat_replication WHERE sync_state = 'sync'")" = 1 ]; do sleep 0.2; done
 echo "postgres://postgres@127.0.0.1:15432/postgres?sslmode=disable"

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/storage"
-	"github.com/Siddhesh-source/aegis/internal/testenv"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/storage"
+	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
 func strict(t *testing.T) (*storage.Postgres, *testenv.Pair) {
@@ -101,7 +101,7 @@ func TestStrict(t *testing.T) {
 			if _, err := b.Clean(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			left := p.SQL(t, "SELECT string_agg(key, ' ') FROM aegis.state WHERE key ~ '^(short|long)'")
+			left := p.SQL(t, "SELECT string_agg(key, ' ') FROM seki.state WHERE key ~ '^(short|long)'")
 			if strings.HasPrefix(left, "long:") {
 				break
 			}

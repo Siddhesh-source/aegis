@@ -80,7 +80,7 @@ Its memory grows with `L`. So `L` is capped (10,000 entries per key at first), a
 
 ## 6. Leaky bucket
 
-Aegis uses it for **policing:** a request that would overflow the bucket is refused, never queued.
+Seki uses it for **policing:** a request that would overflow the bucket is refused, never queued.
 
 ```text
 level   = max(0, level - elapsed × r)     -- in parts, as in §3
@@ -89,7 +89,7 @@ allowed = c <= b - level
 
 When the rate changes, the level is converted, rounded up.
 
-**Honest note:** as a meter, this is the token bucket seen from the other side, and it admits the same requests. It exists for teams that think in levels. Shaping, which delays requests, would need a queue in Aegis for other people's traffic, so it is not offered.
+**Honest note:** as a meter, this is the token bucket seen from the other side, and it admits the same requests. It exists for teams that think in levels. Shaping, which delays requests, would need a queue in Seki for other people's traffic, so it is not offered.
 
 ## 7. GCRA
 
@@ -115,7 +115,7 @@ retry     = new - tolerance - now
 
 ## 8. Giving back
 
-A check may touch limits in different partitions of a Redis Cluster, where no single script can decide. If the policy allows it (`accounting: compensated`), Aegis counts on each, then gives back when one refuses.
+A check may touch limits in different partitions of a Redis Cluster, where no single script can decide. If the policy allows it (`accounting: compensated`), Seki counts on each, then gives back when one refuses.
 
 Subtracting the cost **is wrong** for limits that refill. One request a second: A counts at 0.0 (TAT 1.0), B at 0.9 (TAT 2.0). Giving A back sets 1.0. Without A, B alone would have left 1.9. The caller gained 0.9 s and can exceed the limit. The safe rule returns only what time has not already repaid:
 

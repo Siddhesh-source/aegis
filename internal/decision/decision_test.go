@@ -12,10 +12,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/policy"
-	"github.com/Siddhesh-source/aegis/internal/storage"
-	"github.com/Siddhesh-source/aegis/internal/testenv"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/storage"
+	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
 func open(t *testing.T, o storage.RedisOptions) *storage.Redis {

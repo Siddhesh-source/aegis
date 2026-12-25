@@ -1,4 +1,4 @@
-// Command aegis runs one node. So far it starts, reports its health and stops
+// Command seki runs one node. So far it starts, reports its health and stops
 // cleanly; it makes no decisions yet.
 package main
 
@@ -20,7 +20,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, cmp.Or(os.Getenv("AEGIS_ADDR"), ":8080")); err != nil {
+	if err := run(ctx, cmp.Or(os.Getenv("SEKI_ADDR"), ":8080")); err != nil {
 		slog.Error("stopped", "error", err)
 		os.Exit(1)
 	}
