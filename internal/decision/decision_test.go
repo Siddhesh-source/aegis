@@ -221,6 +221,34 @@ func TestReasons(t *testing.T) {
 	}
 }
 
+// If Redis loses everything, each key gets one fresh limit, and a request ID
+// is new again. Nothing more, and docs/CONSISTENCY.md says so.
+func TestLostState(t *testing.T) {
+	t.Parallel()
+	server := testenv.Redis(t)
+	b := open(t, storage.RedisOptions{Addrs: []string{server.Addr}})
+	e := engine(t, "gone", b, one("user", `{"user":"*"}`, "", "atomic", 5))
+	rdb := redis.NewClient(&redis.Options{Addr: server.Addr})
+	defer rdb.Close()
+	admitted := func() (n int) {
+		for i := range 20 {
+			if decide(t, e, Request{ID: fmt.Sprint(i), Descriptors: map[string]string{"user": "u"}}).Allowed {
+				n++
+			}
+		}
+		return n
+	}
+	if n := admitted(); n != 5 {
+		t.Fatalf("%d admitted", n)
+	}
+	if err := rdb.FlushAll(t.Context()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n := admitted(); n != 5 {
+		t.Errorf("%d admitted after Redis lost everything, instead of one fresh limit of 5", n)
+	}
+}
+
 // Scenario A03: the answer is lost after Redis has counted.
 func TestLostAnswers(t *testing.T) {
 	t.Parallel()

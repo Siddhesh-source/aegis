@@ -107,7 +107,7 @@ func under(t *testing.T, b storage.Backend, how []string, fail func(how string))
 			c.told, c.before, c.failed, c.gap, c.last = counted, counted, 0, 0, time.Now()
 			c.Unlock()
 		}
-		if f.Admitted < 1000 {
+		if f.Admitted < 10*int64(len(callers)) {
 			t.Errorf("only %d requests around a failover are no load", f.Admitted)
 		}
 		all = append(all, f)
