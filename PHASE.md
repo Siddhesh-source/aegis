@@ -13,7 +13,7 @@ For every ticket, beside its own criteria:
 3. Every benchmark of the ticket has a result that meets its target ([`bench/targets.json`](bench/targets.json)).
 4. No earlier target has become more than 10% worse.
 5. Documents describe what was built, and new decisions are recorded.
-6. CI is green on `main`.
+6. CI was green on every pull request of the ticket.
 
 `repocheck` refuses `Status: Done` when 2 or 3 is not met. **A missed target keeps the ticket open.** The ways out are a better implementation, or a new target in [`DECISIONS.md`](docs/DECISIONS.md) that the owner approves with the evidence.
 

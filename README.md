@@ -1,6 +1,6 @@
 # Aegis
 
-[![CI](https://github.com/Siddhesh-source/aegis/actions/workflows/ci.yml/badge.svg)](https://github.com/Siddhesh-source/aegis/actions/workflows/ci.yml)
+[![CI](https://github.com/Siddhesh-source/aegis/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/Siddhesh-source/aegis/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **A distributed rate limiter in Go, Redis and PostgreSQL that says exactly how far it can be trusted.**
