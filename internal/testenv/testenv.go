@@ -220,7 +220,7 @@ func image(t testing.TB, base string) string {
 	must(t, "pack the Dockerfile", err)
 	must(t, "pack the Dockerfile", w.Close())
 	provider, err := testcontainers.NewDockerProvider()
-	must(t, "Docker is needed for this test", err)
+	must(t, "reach Docker", err)
 	defer provider.Close()
 	built, err := provider.BuildImage(t.Context(), &testcontainers.ContainerRequest{FromDockerfile: testcontainers.FromDockerfile{
 		ContextArchive: bytes.NewReader(archive.Bytes()), Repo: name, Tag: tag,
