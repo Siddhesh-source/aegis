@@ -53,7 +53,8 @@ Targets are data: [`bench/targets.json`](../bench/targets.json). Results are fil
 6. **Even and skewed traffic,** both. One hot key is the normal case for a rate limiter.
 7. **Correctness runs along.** The bound checker reads every load test. A fast run that admits too many has failed.
 8. **Regression:** more than 10% worse than the last accepted result on the same profile blocks the merge.
-9. **Report misses.** A ticket with a missed target stays open.
+9. **Check the rig before you believe a latency.** `late_p99_ns` in the raw output is how late the rig itself was. When it is a large part of P99, the run says more about the machine than about Aegis, and does not count for a latency target.
+10. **Report misses.** A ticket with a missed target stays open.
 
 Every report also has P50, P95, P99 and P99.9, CPU, memory for each active key, backend operations and allocations for each decision, and cost for a million decisions.
 

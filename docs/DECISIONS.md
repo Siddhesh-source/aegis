@@ -98,3 +98,10 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 **Options:** k6; our own.
 **Choice:** our own, about 200 lines. It checks every admission against the bound during the run, which k6 cannot do without an extension. k6 stays useful as a second opinion.
 **Cost:** we must prove the rig itself: B01, and the test with a server that stops.
+
+### D-017 · The first B01 result was discarded
+2026-12-25
+**What happened:** three runs at 33,000 requests a second reached the target, but the rig sent requests 21 to 54 ms late at P99. Trials on the same day had been under 1 ms late.
+**Cause:** the machine was busy. A thread that only reads the clock lost the processor 212 times in 4 seconds, for up to 12 ms. With the machine calm it lost it 1 to 5 times, and the rig was on time again. The number of workers made no clear difference.
+**Choice:** measure again on the calm machine and accept that result. Both results met the target, so nothing was gained by the choice.
+**Still open:** the third accepted run was 8.6 ms late. This does not matter for B01, which is a rate. It would for B07, a P99 of 5 ms: that needs a quieter machine.
