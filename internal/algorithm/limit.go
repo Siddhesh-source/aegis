@@ -34,6 +34,7 @@ const (
 	MaxExact  = 1 << 53
 	MaxCount  = 1 << 40
 	MaxLog    = 10_000                    // entries of one sliding log
+	MaxLogSQL = 1000                      // the same in PostgreSQL, which writes the whole log each time
 	MinPeriod = 1000                      // a millisecond
 	MaxPeriod = 366 * 24 * 3600 * 1000000 // a leap year
 	maxRefill = 1 << 50                   // 35 years from empty to full

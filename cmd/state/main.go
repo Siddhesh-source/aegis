@@ -105,7 +105,7 @@ func mismatches(ctx context.Context, rdb *redis.Client, steps, run int, seed uin
 	total := 0.0
 	for _, kind := range algorithm.Kinds {
 		wg.Go(func() {
-			res, err := replay.Run(ctx, rdb, fmt.Sprint(kind, run), kind, steps, seed)
+			res, err := replay.Run(ctx, replay.OnRedis(rdb), fmt.Sprint(kind, run), kind, steps, seed)
 			mu.Lock()
 			defer mu.Unlock()
 			results[kind] = res

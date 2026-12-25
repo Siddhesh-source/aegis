@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Siddhesh-source/aegis/internal/algorithm"
@@ -53,14 +55,16 @@ type group struct {
 	models []algorithm.Model
 	now    int64
 
-	done   []decided // with an ID, the latest last
-	number int
+	done    []decided // with an ID, the latest last
+	forgets bool
+	number  int
 }
 
 type decided struct {
 	request algorithm.Request
 	members []int
 	answer  algorithm.Answer
+	dies    int64 // when a backend that forgets has lost the record
 }
 
 // step is one call and what the models say about it.
@@ -71,19 +75,81 @@ type step struct {
 	err     error
 	back    bool // give back, and whether that has an effect
 	effect  bool
-	cmd     *redis.Cmd
+
+	reply []int64 // of the backend
+}
+
+// Backend runs steps in order and fills in their replies.
+type Backend struct {
+	run func(ctx context.Context, steps []*step, around [][]int64) error
+	// A record lives for a minute. If forgets is set, that is a minute of the
+	// replay's own time.
+	forgets bool
+}
+
+// OnRedis compares the Lua scripts.
+func OnRedis(rdb *redis.Client) Backend {
+	return Backend{run: func(ctx context.Context, steps []*step, around [][]int64) error {
+		if err := scripts.Load(ctx, rdb); err != nil {
+			return err
+		}
+		pipe := rdb.Pipeline()
+		cmds := make([]*redis.Cmd, len(steps))
+		for i, s := range steps {
+			if s.back {
+				cmds[i] = scripts.SendBack(ctx, pipe, s.request, s.want, s.now)
+			} else {
+				cmds[i] = scripts.Send(ctx, pipe, s.request, around[i], s.now)
+			}
+		}
+		if _, err := pipe.Exec(ctx); err != nil {
+			return err
+		}
+		for i, s := range steps {
+			var err error
+			if s.back {
+				var n int64
+				n, err = cmds[i].Int64()
+				s.reply = []int64{n}
+			} else {
+				s.reply, err = cmds[i].Int64Slice()
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}}
+}
+
+// OnPostgres compares the functions of PostgreSQL.
+func OnPostgres(db *pgxpool.Pool) Backend {
+	return Backend{forgets: true, run: func(ctx context.Context, steps []*step, around [][]int64) error {
+		var b pgx.Batch
+		for i, s := range steps {
+			if s.back {
+				algorithm.QueueBack(&b, s.request, s.want, s.now).QueryRow(func(row pgx.Row) error {
+					s.reply = make([]int64, 1)
+					return row.Scan(&s.reply[0])
+				})
+			} else {
+				algorithm.Queue(&b, s.request, around[i], s.now).QueryRow(func(row pgx.Row) error { return row.Scan(&s.reply) })
+			}
+		}
+		return db.SendBatch(ctx, &b).Close()
+	}}
 }
 
 // Run compares steps requests for a single limit of one algorithm.
-func Run(ctx context.Context, rdb *redis.Client, prefix string, kind algorithm.Kind, steps int, seed uint64) (Result, error) {
-	return run(ctx, rdb, prefix, steps, seed, func(r *rand.Rand) []algorithm.Limit { return []algorithm.Limit{Limit(r, kind)} },
+func Run(ctx context.Context, b Backend, prefix string, kind algorithm.Kind, steps int, seed uint64) (Result, error) {
+	return run(ctx, b, prefix, steps, seed, func(r *rand.Rand) []algorithm.Limit { return []algorithm.Limit{Limit(r, kind)} },
 		func(r *rand.Rand, g *group) step { return g.decide(r, []int{0}, false) })
 }
 
 // Together compares requests that need several limits at once, repeat an ID,
 // use it for something else, or are given back.
-func Together(ctx context.Context, rdb *redis.Client, prefix string, steps int, seed uint64) (Result, error) {
-	return run(ctx, rdb, prefix, steps, seed, func(r *rand.Rand) []algorithm.Limit {
+func Together(ctx context.Context, b Backend, prefix string, steps int, seed uint64) (Result, error) {
+	return run(ctx, b, prefix, steps, seed, func(r *rand.Rand) []algorithm.Limit {
 		var limits []algorithm.Limit
 		for range 5 {
 			// Small ones, so that one request can exhaust several.
@@ -99,17 +165,19 @@ func Together(ctx context.Context, rdb *redis.Client, prefix string, steps int, 
 	}, func(r *rand.Rand, g *group) step {
 		if len(g.done) > 0 {
 			d := &g.done[len(g.done)-1-r.IntN(min(3, len(g.done)))]
-			switch r.IntN(10) {
-			case 0: // the same again
+			gone := g.forgets && g.now >= d.dies
+			switch what := r.IntN(10); {
+			case gone && what < 2: // the ID would be new again: another ID will do
+			case what == 0: // the same again
 				s := step{request: d.request, now: g.now, want: d.answer}
 				s.want.Repeated = true
 				return s
-			case 1: // the same ID for something else
+			case what == 1: // the same ID for something else
 				other := d.request
 				other.Asks += "x"
 				return step{request: other, now: g.now, err: algorithm.ErrConflict}
-			case 2, 3:
-				s := step{request: d.request, now: g.now, want: d.answer, back: true, effect: d.answer.Allowed}
+			case what < 4:
+				s := step{request: d.request, now: g.now, want: d.answer, back: true, effect: d.answer.Allowed && !gone}
 				if d.answer.Allowed || d.answer.Returned {
 					s.want.Allowed = true // what the caller knows
 					if s.effect {
@@ -159,27 +227,24 @@ func (g *group) decide(r *rand.Rand, members []int, id bool) step {
 	if id {
 		g.number++
 		s.request.Record, s.request.Asks = fmt.Sprintf("%s:id%d", g.counts[0].Key, g.number), fmt.Sprint("cost", s.request.Cost)
-		g.done = append(g.done, decided{s.request, members, s.want})
+		g.done = append(g.done, decided{s.request, members, s.want, g.now + 60_000_000})
 	}
 	return s
 }
 
-func run(ctx context.Context, rdb *redis.Client, prefix string, steps int, seed uint64,
+func run(ctx context.Context, b Backend, prefix string, steps int, seed uint64,
 	limits func(*rand.Rand) []algorithm.Limit, next func(*rand.Rand, *group) step,
 ) (Result, error) {
-	if err := scripts.Load(ctx, rdb); err != nil {
-		return Result{}, err
-	}
 	var res Result
 	r := rand.New(rand.NewPCG(seed, 1))
 	const batch, chain = 500, 200
 	var g *group
 	for done := 0; done < steps; {
-		pipe := rdb.Pipeline()
-		var sent []step
+		var sent []*step
+		var edges [][]int64
 		for ; len(sent) < batch && done < steps; done++ {
 			if done%chain == 0 { // new keys
-				g = &group{now: time.Date(2020+r.IntN(80), time.Month(1+r.IntN(12)), 1+r.IntN(28), 0, 0, 0, 0, time.UTC).UnixMicro() + r.Int64N(1e6)}
+				g = &group{forgets: b.forgets, now: time.Date(2020+r.IntN(80), time.Month(1+r.IntN(12)), 1+r.IntN(28), 0, 0, 0, 0, time.UTC).UnixMicro() + r.Int64N(1e6)}
 				for i, l := range limits(r) {
 					g.counts = append(g.counts, algorithm.Count{Key: fmt.Sprintf("%s:{%d}:%d", prefix, done/chain, i), Limit: l})
 				}
@@ -194,28 +259,20 @@ func run(ctx context.Context, rdb *redis.Client, prefix string, steps int, seed 
 			for i := range s.want.Limits {
 				around[i] = s.want.Limits[i].At
 			}
-			if s.back {
-				s.cmd = scripts.SendBack(ctx, pipe, s.request, s.want, s.now)
-			} else {
-				s.cmd = scripts.Send(ctx, pipe, s.request, around, s.now)
-			}
-			sent = append(sent, s)
+			sent, edges = append(sent, &s), append(edges, around)
 		}
-		if _, err := pipe.Exec(ctx); err != nil {
+		if err := b.run(ctx, sent, edges); err != nil {
 			return res, err
 		}
 		for _, s := range sent {
 			res.Steps++
-			got, same, err := s.compare()
-			if err != nil {
-				return res, err
-			}
+			got, same := s.compare()
 			if s.want.Allowed {
 				res.Allowed++
 			}
 			if !same {
 				if res.Mismatches++; res.First == "" {
-					res.First = fmt.Sprintf("%+v at %d, back %v: script %s, model %+v %v %v", s.request, s.now, s.back, got, s.want, s.err, s.effect)
+					res.First = fmt.Sprintf("%+v at %d, back %v: backend %s, model %+v %v %v", s.request, s.now, s.back, got, s.want, s.err, s.effect)
 				}
 			}
 		}
@@ -223,17 +280,12 @@ func run(ctx context.Context, rdb *redis.Client, prefix string, steps int, seed 
 	return res, nil
 }
 
-func (s step) compare() (got string, same bool, err error) {
+func (s *step) compare() (got string, same bool) {
 	if s.back {
-		n, err := s.cmd.Int64()
-		return fmt.Sprint(n), (n == 1) == s.effect, err
+		return fmt.Sprint(s.reply), (s.reply[0] == 1) == s.effect
 	}
-	reply, err := s.cmd.Int64Slice()
-	if err != nil {
-		return "", false, err
-	}
-	a, err := s.request.Parse(reply)
-	return fmt.Sprintf("%+v %v", a, err), errors.Is(err, s.err) && reflect.DeepEqual(a, s.want), nil
+	a, err := s.request.Parse(s.reply)
+	return fmt.Sprintf("%+v %v", a, err), errors.Is(err, s.err) && reflect.DeepEqual(a, s.want)
 }
 
 // Take runs one request for one limit at a chosen time.

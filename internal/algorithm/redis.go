@@ -148,17 +148,24 @@ func (r Request) keys() []string {
 // After a lost answer nobody knows whether the request was counted. So it is
 // never sent again here; the caller may do so if the request has a record.
 func (s *Scripts) Decide(ctx context.Context, rdb Client, r Request) (Answer, error) {
+	return r.decide(func(around []int64) ([]int64, error) {
+		return runOnce(ctx, rdb, s.decide, r.keys(), r.decideArgs(around)).Int64Slice()
+	})
+}
+
+// decide calls a backend until it has the calendar edges that it needs.
+func (r Request) decide(call func(around []int64) ([]int64, error)) (Answer, error) {
 	if err := r.Validate(); err != nil {
 		return Answer{}, err
 	}
-	// This clock only guesses which edges the script will need. Redis decides,
-	// and asks for others if the guess was wrong.
+	// This clock only guesses which edges the backend will need. The backend
+	// decides, and asks for others if the guess was wrong.
 	around := make([]int64, len(r.Counts))
 	for i := range around {
 		around[i] = time.Now().UnixMicro()
 	}
 	for range 3 * len(around) {
-		reply, err := runOnce(ctx, rdb, s.decide, r.keys(), r.decideArgs(around)).Int64Slice()
+		reply, err := call(around)
 		if err != nil {
 			return Answer{}, fmt.Errorf("decide: %w", err)
 		}
@@ -174,17 +181,24 @@ func (s *Scripts) Decide(ctx context.Context, rdb Client, r Request) (Answer, er
 // GiveBack takes back an answer that was counted. It does so at most once, and
 // not at all if the record is gone. It reports whether it gave anything back.
 func (s *Scripts) GiveBack(ctx context.Context, rdb Client, r Request, a Answer) (bool, error) {
-	if err := r.Validate(); err != nil {
+	if err := r.validateReturn(a); err != nil {
 		return false, err
-	}
-	if r.Record == "" || !a.Allowed || len(a.Limits) != len(r.Counts) {
-		return false, invalid("only a counted request with a record can be given back")
 	}
 	n, err := runOnce(ctx, rdb, s.giveBack, r.keys(), r.returnArgs(a)).Int64()
 	if err != nil {
 		return false, fmt.Errorf("give back: %w", err)
 	}
 	return n == 1, nil
+}
+
+func (r Request) validateReturn(a Answer) error {
+	if err := r.Validate(); err != nil {
+		return err
+	}
+	if r.Record == "" || !a.Allowed || len(a.Limits) != len(r.Counts) {
+		return invalid("only a counted request with a record can be given back")
+	}
+	return nil
 }
 
 // Load sends the scripts to Redis, for use with Send and SendBack.
@@ -206,8 +220,11 @@ func (s *Scripts) SendBack(ctx context.Context, p redis.Scripter, r Request, a A
 func (r Request) returnArgs(a Answer) []any {
 	args := []any{r.Asks, r.Cost}
 	for i, c := range r.Counts {
-		own := c.Limit.args(a.Limits[i].At)
-		args = append(append(args, string(c.Limit.Kind), a.Limits[i].At, len(own)), own...)
+		own := c.Limit.numbers(a.Limits[i].At)
+		args = append(args, string(c.Limit.Kind), a.Limits[i].At, len(own))
+		for _, n := range own {
+			args = append(args, n)
+		}
 	}
 	return args
 }
@@ -215,35 +232,38 @@ func (r Request) returnArgs(a Answer) []any {
 func (r Request) decideArgs(around []int64) []any {
 	args := []any{r.Asks, r.Cost}
 	for i, c := range r.Counts {
-		own := c.Limit.args(around[i])
-		args = append(append(args, string(c.Limit.Kind), len(own)), own...)
+		own := c.Limit.numbers(around[i])
+		args = append(args, string(c.Limit.Kind), len(own))
+		for _, n := range own {
+			args = append(args, n)
+		}
 	}
 	return args
 }
 
-func (l Limit) args(around int64) []any {
+// numbers are what a backend needs to know about a limit.
+func (l Limit) numbers(around int64) []int64 {
 	switch l.Kind {
 	case TokenBucket, LeakyBucket:
 		gain, unit := l.parts()
-		return []any{gain, unit, l.Burst}
+		return []int64{gain, unit, l.Burst}
 	case GCRA:
-		return []any{l.interval(), l.interval() * l.Burst}
+		return []int64{l.interval(), l.interval() * l.Burst}
 	case FixedWindow:
-		args := []any{l.Count, l.Period, l.Offset}
+		n := []int64{l.Count, l.Period, l.Offset}
 		if l.Calendar != "" {
-			for _, e := range l.edges(around) {
-				args = append(args, e)
-			}
+			e := l.edges(around)
+			n = append(n, e[:]...)
 		}
-		return args
+		return n
 	case SlidingCounter:
-		return []any{l.Count, l.Period, l.slot()}
+		return []int64{l.Count, l.Period, l.slot()}
 	default:
-		return []any{l.Count, l.Period}
+		return []int64{l.Count, l.Period}
 	}
 }
 
-// Parse reads the reply of the script.
+// Parse reads the reply of a backend.
 func (r Request) Parse(reply []int64) (Answer, error) {
 	if len(reply) == 1 && reply[0] == -2 {
 		return Answer{}, ErrConflict

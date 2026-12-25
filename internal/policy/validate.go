@@ -213,6 +213,8 @@ func (s *Set) rules(p *Policy, bad func(string, string, ...any)) []rule {
 			var err error
 			if c.limit, err = r.Algorithm.limit(); err != nil {
 				bad("BAD_LIMIT", "%v", err)
+			} else if p.Profile == Strict && c.limit.Kind == algorithm.SlidingLog && c.limit.Count > algorithm.MaxLogSQL {
+				bad("BAD_LIMIT", "a strict log holds at most %d requests; use %s or %s", algorithm.MaxLogSQL, algorithm.GCRA, algorithm.SlidingCounter)
 			}
 		}
 		out = append(out, c)

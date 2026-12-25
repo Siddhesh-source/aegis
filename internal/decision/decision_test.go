@@ -136,6 +136,61 @@ func TestSeveralLimits(t *testing.T) {
 	}
 }
 
+// A strict quota and a standard limit in one request. They count in different
+// databases, so a refusal by one is given back in the other.
+func TestTwoBackends(t *testing.T) {
+	t.Parallel()
+	pair := testenv.PostgresPair(t)
+	if err := storage.InstallPostgres(t.Context(), pair.DSN()); err != nil {
+		t.Fatal(err)
+	}
+	quota, err := storage.OpenPostgres(t.Context(), storage.PostgresOptions{DSN: pair.DSN(), Pool: 10, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { quota.Close() })
+	fast := open(t, storage.RedisOptions{Addrs: []string{testenv.Redis(t).Addr}})
+	strict := strings.Replace(one("quota", `{"tenant":"*"}`, "", "compensated", 5), `"standard"`, `"strict"`, 1)
+	set := `{"namespace":"two","policies":[` + strict + "," + one("user", `{"user":"*"}`, "", "compensated", 2) + `]}`
+	s, err := policy.Parse(strings.NewReader(set))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, problems := policy.Compile(s, Offers(quota, fast), []byte("0123456789abcdef0123456789abcdef"))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	e := New(c, quota, fast)
+	ask := func(user string) Decision {
+		return decide(t, e, Request{Descriptors: map[string]string{"tenant": "t", "user": user}})
+	}
+	for i, want := range []string{"[4 1]", "[3 0]"} {
+		if d := ask("a"); !d.Allowed || fmt.Sprint(remaining(d)) != want {
+			t.Errorf("request %d: %+v", i, d)
+		}
+	}
+	for range 3 {
+		if d := ask("a"); d.Allowed {
+			t.Errorf("the user has nothing left: %+v", d)
+		}
+	}
+	if d := ask("b"); !d.Allowed || fmt.Sprint(remaining(d)) != "[2 1]" {
+		t.Errorf("three refusals used up the quota: %+v", d)
+	}
+
+	// Without the strict backend there is no decision, and Redis gets its count back.
+	pair.StopStandby(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if d, err := e.Decide(ctx, Request{Cost: 1, Descriptors: map[string]string{"tenant": "t", "user": "c"}}); err == nil {
+		t.Errorf("a decision without the strict backend: %+v", d)
+	}
+	pair.StartStandby(t)
+	if d := ask("c"); !d.Allowed || d.Limits[1].Remaining != 1 {
+		t.Errorf("the failed request still counts in Redis: %+v", d)
+	}
+}
+
 func TestReasons(t *testing.T) {
 	t.Parallel()
 	b := open(t, storage.RedisOptions{Addrs: []string{testenv.Redis(t).Addr}})

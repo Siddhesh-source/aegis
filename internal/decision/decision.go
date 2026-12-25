@@ -48,6 +48,7 @@ type Limit struct {
 	Remaining int64
 	Retry     time.Duration
 	Reset     time.Duration
+	At        time.Time // when the backend judged it, on its own clock
 }
 
 // Decision is the answer to a request.
@@ -152,7 +153,7 @@ func (e *Engine) Decide(ctx context.Context, r Request) (Decision, error) {
 		for i, m := range p.members {
 			a, c := p.answer.Limits[i], counted[m]
 			d.Limits[m] = Limit{Policy: c.Policy.ID, Rule: c.Rule, Allowed: a.Allowed, Capacity: c.Limit.Capacity(),
-				Remaining: a.Remaining, Retry: time.Duration(a.Retry) * time.Microsecond, Reset: time.Duration(a.Reset) * time.Microsecond}
+				Remaining: a.Remaining, Retry: time.Duration(a.Retry) * time.Microsecond, Reset: time.Duration(a.Reset) * time.Microsecond, At: time.UnixMicro(a.At)}
 		}
 	}
 	return d, nil

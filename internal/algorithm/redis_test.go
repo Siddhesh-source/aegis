@@ -71,7 +71,7 @@ func TestOnRedis(t *testing.T) {
 	t.Run("ScriptsMatchTheirModels", func(t *testing.T) {
 		seed := rand.Uint64()
 		for _, kind := range algorithm.Kinds {
-			res, err := replay.Run(t.Context(), rdb, "replay:"+string(kind), kind, 30_000, seed)
+			res, err := replay.Run(t.Context(), replay.OnRedis(rdb), "replay:"+string(kind), kind, 30_000, seed)
 			if err != nil || res.Mismatches > 0 {
 				t.Errorf("seed %d, %s: %d mismatches, %v\n%s", seed, kind, res.Mismatches, err, res.First)
 			}
@@ -83,7 +83,7 @@ func TestOnRedis(t *testing.T) {
 
 	t.Run("SeveralLimitsMatchTheirModels", func(t *testing.T) {
 		seed := rand.Uint64()
-		res, err := replay.Together(t.Context(), rdb, "together", 100_000, seed)
+		res, err := replay.Together(t.Context(), replay.OnRedis(rdb), "together", 100_000, seed)
 		if err != nil || res.Mismatches > 0 {
 			t.Errorf("seed %d: %d mismatches, %v\n%s", seed, res.Mismatches, err, res.First)
 		}
