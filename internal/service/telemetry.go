@@ -1,0 +1,259 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
+	mathrand "math/rand/v2"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdk "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/storage"
+)
+
+// TraceOptions say which decisions leave a trace: all errors, all that took
+// at least Slow, all whose caller keeps its own trace, and a share of the
+// others.
+type TraceOptions struct {
+	Exporter sdk.SpanExporter // nil for no traces
+	Share    float64
+	Slow     time.Duration
+}
+
+// Telemetry is what operators see. Nothing in it holds a descriptor value, a
+// key, a request ID or a credential.
+type Telemetry struct {
+	registry  *prometheus.Registry
+	decisions *prometheus.CounterVec
+	seconds   *prometheus.HistogramVec
+	backend   *prometheus.HistogramVec
+	failures  *prometheus.CounterVec
+
+	log    *slog.Logger
+	lines  lines
+	traces TraceOptions
+	spans  *sdk.TracerProvider
+	tracer trace.Tracer
+}
+
+var buckets = []float64{.00025, .0005, .001, .002, .003, .004, .005, .0075, .01, .025, .05, .1, .25, .5, 1, 2.5}
+
+// NewTelemetry returns metrics, traces and a log. Close it to send the last
+// traces.
+func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
+	t := &Telemetry{
+		registry: prometheus.NewRegistry(),
+		decisions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_decisions_total",
+			Help: "Decisions, by the policy that decided. An outcome of error means that there was no decision."},
+			[]string{"namespace", "policy", "outcome", "reason"}),
+		seconds: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "seki_decision_seconds",
+			Help: "Time from the arrival of a request to its decision.", Buckets: buckets}, []string{"interface", "outcome"}),
+		backend: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "seki_backend_seconds",
+			Help: "Time of one call to a backend.", Buckets: buckets}, []string{"backend", "operation"}),
+		failures: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_backend_errors_total",
+			Help: "Calls to a backend that failed."}, []string{"backend", "operation"}),
+		log: log, traces: traces,
+	}
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures,
+		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	if traces.Exporter != nil {
+		// Its queue has a fixed size. When it is full, traces are dropped, not
+		// decisions delayed.
+		t.spans = sdk.NewTracerProvider(sdk.WithBatcher(traces.Exporter), sdk.WithSampler(sdk.AlwaysSample()))
+		t.tracer = t.spans.Tracer("github.com/Siddhesh-source/seki")
+	}
+	return t
+}
+
+// running shows how many decisions are under way.
+func (t *Telemetry) running(now func() float64) {
+	t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "seki_running_decisions",
+		Help: "Decisions under way. At max_in_flight, more are refused as OVERLOADED."}, now))
+}
+
+// Metrics serves them to Prometheus.
+func (t *Telemetry) Metrics() http.Handler {
+	return promhttp.HandlerFor(t.registry, promhttp.HandlerOpts{MaxRequestsInFlight: 4, Timeout: 10 * time.Second})
+}
+
+// Close sends what is left.
+func (t *Telemetry) Close(ctx context.Context) error {
+	if t.spans == nil {
+		return nil
+	}
+	return t.spans.Shutdown(ctx)
+}
+
+// call is one request as it came in.
+type call struct {
+	from   string // rest or grpc
+	id     string // correlation: in the answer, the log and the trace
+	parent trace.SpanContext
+	start  time.Time
+}
+
+// arrive names a request. The caller cannot choose the name, because it ends
+// up in the log; only a well-formed trace ID is taken over.
+func arrive(from string, parent trace.SpanContext) call {
+	c := call{from: from, parent: parent, start: time.Now()}
+	if parent.IsValid() {
+		c.id = parent.TraceID().String()
+	} else {
+		b := make([]byte, 16)
+		rand.Read(b) // never fails
+		c.id = hex.EncodeToString(b)
+	}
+	return c
+}
+
+// record notes one outcome. The namespace is one that the client may use, or
+// empty: a name that a caller made up must not become a label.
+func (t *Telemetry) record(in call, namespace string, seen *trail, out Outcome) {
+	end := time.Now()
+	outcome, reason, policy := "refused", string(out.Decision.Reason), ""
+	switch {
+	case out.Err != nil:
+		outcome, reason = "error", string(out.Err.Code)
+	case out.Decision.Allowed:
+		outcome = "allowed"
+	}
+	if l := deciding(out.Decision); out.Err == nil && l != nil {
+		policy = l.Policy
+	}
+	t.decisions.WithLabelValues(namespace, policy, outcome, reason).Inc()
+	t.seconds.WithLabelValues(in.from, outcome).Observe(end.Sub(in.start).Seconds())
+
+	broken := out.Err != nil && (out.Err.Code == Unavailable || out.Err.Code == Internal)
+	if broken {
+		if n, ok := t.lines.next(end); ok {
+			t.log.Error("no decision", "code", reason, "namespace", namespace, "interface", in.from,
+				"correlation_id", in.id, "error", out.Err.cause, "left_out", n)
+		}
+	}
+	if t.tracer != nil && (out.Err != nil || in.parent.IsSampled() || end.Sub(in.start) >= t.traces.Slow || mathrand.Float64() < t.traces.Share) {
+		t.trace(in, end, seen, out.Err, attribute.String("seki.namespace", namespace), attribute.String("seki.policy", policy),
+			attribute.String("seki.outcome", outcome), attribute.String("seki.reason", reason), attribute.String("seki.interface", in.from))
+	}
+}
+
+// trace writes the spans once it is known that they are wanted, so a decision
+// that nobody will look at costs nothing.
+func (t *Telemetry) trace(in call, end time.Time, seen *trail, failed *Error, about ...attribute.KeyValue) {
+	ctx := trace.ContextWithRemoteSpanContext(context.Background(), in.parent)
+	ctx, root := t.tracer.Start(ctx, "decide", trace.WithSpanKind(trace.SpanKindServer), trace.WithTimestamp(in.start),
+		trace.WithAttributes(append(about, attribute.String("seki.correlation_id", in.id))...))
+	for _, s := range seen.all() {
+		_, span := t.tracer.Start(ctx, s.backend+" "+s.operation, trace.WithSpanKind(trace.SpanKindClient), trace.WithTimestamp(s.start))
+		if s.failed {
+			span.SetStatus(codes.Error, "the backend did not answer")
+		}
+		span.End(trace.WithTimestamp(s.end))
+	}
+	if failed != nil {
+		root.SetStatus(codes.Error, string(failed.Code))
+	}
+	root.End(trace.WithTimestamp(end))
+}
+
+// lines keeps the log readable while everything fails: at most ten lines a
+// second, each with the number of those left out before it.
+type lines struct {
+	mu      sync.Mutex
+	second  int64
+	written int
+	left    int
+}
+
+func (l *lines) next(now time.Time) (left int, ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if s := now.Unix(); s != l.second {
+		l.second, l.written = s, 0
+	}
+	if l.written == 10 {
+		l.left++
+		return 0, false
+	}
+	l.written++
+	left, l.left = l.left, 0
+	return left, true
+}
+
+// trail collects the calls to backends for one decision.
+type trail struct {
+	mu    sync.Mutex
+	steps []step
+}
+
+type step struct {
+	backend, operation string
+	start, end         time.Time
+	failed             bool
+}
+
+type trailKey struct{}
+
+func watch(ctx context.Context) (context.Context, *trail) {
+	t := &trail{}
+	return context.WithValue(ctx, trailKey{}, t), t
+}
+
+func (t *trail) all() []step {
+	if t == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.steps
+}
+
+// Observe measures every call to a backend.
+func (t *Telemetry) Observe(name string, b storage.Backend) storage.Backend {
+	return observed{b, name, t}
+}
+
+type observed struct {
+	storage.Backend
+	name string
+	tel  *Telemetry
+}
+
+func (o observed) Decide(ctx context.Context, r algorithm.Request) (algorithm.Answer, error) {
+	start := time.Now()
+	a, err := o.Backend.Decide(ctx, r)
+	o.done(ctx, "decide", start, err)
+	return a, err
+}
+
+func (o observed) GiveBack(ctx context.Context, r algorithm.Request, a algorithm.Answer) (bool, error) {
+	start := time.Now()
+	ok, err := o.Backend.GiveBack(ctx, r, a)
+	o.done(ctx, "give_back", start, err)
+	return ok, err
+}
+
+func (o observed) done(ctx context.Context, operation string, start time.Time, err error) {
+	// An invalid request is the fault of the caller, not of the backend.
+	why := explain(context.Background(), err)
+	s := step{o.name, operation, start, time.Now(), why != nil && why.Code == Unavailable}
+	o.tel.backend.WithLabelValues(o.name, operation).Observe(s.end.Sub(start).Seconds())
+	if s.failed {
+		o.tel.failures.WithLabelValues(o.name, operation).Inc()
+	}
+	if t, ok := ctx.Value(trailKey{}).(*trail); ok {
+		t.mu.Lock()
+		t.steps = append(t.steps, s)
+		t.mu.Unlock()
+	}
+}

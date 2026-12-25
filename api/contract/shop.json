@@ -1,0 +1,17 @@
+{
+  "namespace": "shop",
+  "descriptors": {"address": {"type": "address"}},
+  "policies": [
+    {"id": "tenant-hour", "match": {"tenant": "*"},
+     "algorithm": {"type": "sliding_window_log", "limit": 10, "window": "1h"},
+     "rules": [{"name": "large", "match": {"tenant": "large"}, "algorithm": {"type": "sliding_window_log", "limit": 1000, "window": "1h"}}],
+     "profile": "standard", "accounting": "atomic", "on_failure": {"mode": "closed"}},
+    {"id": "login", "match": {"tenant": "*", "user": "*", "endpoint": "login"},
+     "algorithm": {"type": "sliding_window_log", "limit": 3, "window": "1h"},
+     "profile": "standard", "accounting": "atomic", "on_failure": {"mode": "closed"}},
+    {"id": "address", "match": {"address": "*"}, "required": false,
+     "algorithm": {"type": "sliding_window_log", "limit": 2, "window": "1h"},
+     "rules": [{"name": "monitoring", "credential": "monitor", "exempt": true}],
+     "profile": "standard", "accounting": "atomic", "on_failure": {"mode": "closed"}}
+  ]
+}

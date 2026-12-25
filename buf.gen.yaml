@@ -1,0 +1,9 @@
+# buf generate
+version: v2
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: .
+    opt: module=github.com/Siddhesh-source/seki
+  - local: [go, tool, protoc-gen-go-grpc]
+    out: .
+    opt: module=github.com/Siddhesh-source/seki
