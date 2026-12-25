@@ -59,6 +59,7 @@ Binding for everyone who changes this repository, people and tools alike. **Chec
 5. `main` changes only by pull request, squashed, with green CI. No force push. No red `main`.
 6. Every pull request names its issue. It closes a ticket only when the ticket is done.
 7. No secrets, no `.env`, no personal paths.
+8. Nothing on AWS may cost money ([D-014](docs/DECISIONS.md)). Creating anything there needs the owner's approval.
 
 ## 7. Documents
 
