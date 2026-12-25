@@ -1,0 +1,23 @@
+name: Bug
+description: Something does not do what the documents say
+title: "fix: "
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes: {label: What happened, description: And what the documents say should happen}
+    validations: {required: true}
+  - type: textarea
+    id: reproduce
+    attributes: {label: How to reproduce it, description: "Policy, request, backend and commands"}
+    validations: {required: true}
+  - type: dropdown
+    id: effect
+    attributes:
+      label: Effect
+      options: [Too many admitted, Refused by mistake, Slow or unavailable, Wrong document, Other]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Version or commit}
+    validations: {required: true}

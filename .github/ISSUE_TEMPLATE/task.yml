@@ -1,0 +1,21 @@
+name: Task
+description: A piece of work inside a ticket of PHASE.md
+title: "feat: "
+labels: [task]
+body:
+  - type: input
+    id: ticket
+    attributes: {label: Ticket, placeholder: T2}
+    validations: {required: true}
+  - type: textarea
+    id: goal
+    attributes: {label: Goal}
+    validations: {required: true}
+  - type: textarea
+    id: criteria
+    attributes: {label: Acceptance criteria, description: "Each one can be tested", value: "- [ ] "}
+    validations: {required: true}
+  - type: textarea
+    id: benchmarks
+    attributes: {label: Benchmarks, description: "IDs from bench/targets.json, or none"}
+    validations: {required: true}

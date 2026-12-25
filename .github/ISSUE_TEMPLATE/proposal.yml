@@ -1,0 +1,17 @@
+name: Proposal
+description: A change of scope, target or design
+title: "docs: "
+labels: [proposal]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: Problem}
+    validations: {required: true}
+  - type: textarea
+    id: options
+    attributes: {label: Options, description: "At least two, with the cost of each"}
+    validations: {required: true}
+  - type: textarea
+    id: effect
+    attributes: {label: Effect on guarantees, targets and scope}
+    validations: {required: true}
