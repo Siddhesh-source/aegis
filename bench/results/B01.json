@@ -1,0 +1,15 @@
+{
+  "command": "go run ./cmd/load -url http://127.0.0.1:18080/healthz -rate 33000 -for 15s -target B01 -machine AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5 -topology Rig and server on one machine, over loopback",
+  "commit": "f103ccb0a9f9d836af5cd79315dcfc7b33feaf20",
+  "date": "2026-12-25",
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5",
+  "offered": 33000,
+  "raw": "bench/results/raw/B01.json",
+  "runs": [
+    32998.97495944063,
+    32998.80665975492,
+    32999.29207498693
+  ],
+  "target": "B01",
+  "topology": "Rig and server on one machine, over loopback"
+}

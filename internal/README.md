@@ -5,6 +5,8 @@ Each appears in the ticket that needs it. Names may change; the borders should n
 | Package | Holds | Ticket |
 |---|---|---|
 | `bound` | Finds a stretch of time above a bound | T1 |
+| `load` | Sends on a schedule and reports what came back | T1 |
+| `testenv` | Real backends for tests, and ways to break them | T1 |
 | `algorithm` | Models, scripts and numbers of the six algorithms | T2 |
 | `policy` | Descriptors, matching, validation, keys | T3 |
 | `storage` | Contract; `redis`, `postgres` and `memory` below it | T3 |

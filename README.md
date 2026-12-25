@@ -5,7 +5,7 @@
 
 **A distributed rate limiter in Go, Redis and PostgreSQL that says exactly how far it can be trusted.**
 
-> **Status: design and scaffold.** The node starts and reports its health. It makes no decisions yet, and nothing has been measured. [Progress](PHASE.md)
+> **Status: design and scaffold.** The node starts and reports its health. It makes no decisions yet. The tools that will judge it are built and tested. [Progress](PHASE.md)
 
 A limit kept in the memory of each server grows with every server you add. Aegis keeps one count for all of them, and has an answer for the day that count is out of reach.
 

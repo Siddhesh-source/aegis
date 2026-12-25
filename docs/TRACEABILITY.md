@@ -11,7 +11,7 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 
 | ID | Requirement | Spec § | Ticket | Status | Evidence |
 |---|---|---|---|---|---|
-| R-ARC-1 | Architecture, decisions, threat model and traceability published | 1, 2 | T1 | Planned | |
+| R-ARC-1 | Architecture, decisions, threat model and traceability published | 1, 2 | T1 | Proven | [Design](DESIGN.md), [decisions](DECISIONS.md), [threat model](THREAT_MODEL.md), this file |
 | R-ARC-2 | Data plane and control plane run and scale separately | 2, 7 | T6 | Planned | |
 | R-ARC-3 | Storage contract; unsupported combinations of policy and backend refused | 2, 5 | T3 | Planned | |
 | R-ALG-1 | Fixed window | 3 | T2 | Planned | |
@@ -66,7 +66,7 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-SEC-5 | Scans, SBOM, signatures, way to report a weakness | 10, 14 | T10 | Planned | |
 | R-OBS-1 | Metrics, traces, JSON logs, health checks | 12 | T4 | Planned | |
 | R-OBS-2 | Dashboards, service targets, tested alarms | 12 | T10 | Planned | |
-| R-PRF-1 | Load rig, reproducible reports, regression gate | 11 | T1 | Planned | |
+| R-PRF-1 | Load rig, reproducible reports, regression gate | 11 | T1 | Proven | [Rig](../internal/load/load_test.go), [B01](../bench/results/B01.json), [gate](../cmd/repocheck/repocheck_test.go) |
 | R-PRF-2 | Final performance report, profiles before and after | 11 | T10 | Planned | |
 | R-DEP-1 | Images: multi-stage, non-root, amd64 and arm64, reproducible | 14 | T10 | Planned | |
 | R-DEP-2 | Kubernetes and Helm, autoscaling, disruption, network rules | 14 | T10 | Planned | |
