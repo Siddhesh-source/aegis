@@ -181,9 +181,13 @@ func TestBadJSON(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer resp.Body.Close()
-			var p struct{ Code string }
+			var p struct{ Code, Detail string }
 			if err := json.NewDecoder(resp.Body).Decode(&p); err != nil || resp.StatusCode != http.StatusBadRequest || p.Code != "INVALID_REQUEST" {
 				t.Errorf("got %d %q %v", resp.StatusCode, p.Code, err)
+			}
+			// The value alone would be refused too, but only after reading all of it.
+			if name == "too large" && !strings.Contains(p.Detail, "larger than") {
+				t.Errorf("refused for another reason: %s", p.Detail)
 			}
 		})
 	}
