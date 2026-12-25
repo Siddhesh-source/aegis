@@ -6,7 +6,7 @@ Status: **design and scaffold.** Nothing is proven yet. [`TRACEABILITY.md`](TRAC
 
 ## The product
 
-Aegis is a rate limiter that other services call. It answers one question: *may this caller do this now?* Another team should be able to run it, trust its stated limits, and know what happens when parts of it fail.
+Seki is a rate limiter that other services call. It answers one question: *may this caller do this now?* Another team should be able to run it, trust its stated limits, and know what happens when parts of it fail.
 
 ## What v1 contains
 

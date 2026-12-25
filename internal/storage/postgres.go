@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/policy"
 )
 
 // PostgresOptions say where PostgreSQL is. The DSN names all servers; the pool
@@ -36,7 +36,7 @@ func InstallPostgres(ctx context.Context, dsn string) error {
 	defer c.Close(context.WithoutCancel(ctx))
 	return pgx.BeginFunc(ctx, c, func(tx pgx.Tx) error {
 		// Two at once would fail on the same function.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('aegis schema'))"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('seki schema'))"); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, algorithm.PostgresSchema, pgx.QueryExecModeSimpleProtocol)
@@ -44,7 +44,7 @@ func InstallPostgres(ctx context.Context, dsn string) error {
 	})
 }
 
-const unconfirmed = "aegis: commit was not confirmed"
+const unconfirmed = "seki: commit was not confirmed"
 
 // OpenPostgres connects and checks that commits wait for a standby.
 func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
@@ -60,7 +60,7 @@ func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 	c.PingTimeout = o.Timeout
 	c.ConnConfig.ValidateConnect = pgconn.ValidateConnectTargetSessionAttrsReadWrite
 	for name, value := range map[string]string{
-		"application_name": "aegis",
+		"application_name": "seki",
 		// Whatever the role or the database sets by default.
 		"synchronous_commit":            "on",
 		"default_transaction_isolation": "read committed",
@@ -81,7 +81,7 @@ func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 		return nil, err
 	}
 	p := &Postgres{pool}
-	if _, err := pool.Exec(ctx, "SELECT aegis.strict_1()"); err != nil {
+	if _, err := pool.Exec(ctx, "SELECT seki.strict_1()"); err != nil {
 		p.Close()
 		return nil, strict(err)
 	}
@@ -90,7 +90,7 @@ func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 
 func strict(err error) error {
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "AE001" {
+	if errors.As(err, &pg) && pg.Code == "SK001" {
 		return fmt.Errorf("%w: %s", ErrUnsafe, pg.Message)
 	}
 	return err
@@ -138,7 +138,7 @@ func (p *Postgres) GiveBack(ctx context.Context, r algorithm.Request, a algorith
 
 // Clean removes some rows that no longer matter, and says how many.
 func (p *Postgres) Clean(ctx context.Context) (n int64, err error) {
-	return n, p.pool.QueryRow(ctx, "SELECT aegis.clean_1()").Scan(&n)
+	return n, p.pool.QueryRow(ctx, "SELECT seki.clean_1()").Scan(&n)
 }
 
 // Profile implements Backend.

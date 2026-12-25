@@ -1,4 +1,4 @@
-module github.com/Siddhesh-source/aegis
+module github.com/Siddhesh-source/seki
 
 go 1.27.5
 

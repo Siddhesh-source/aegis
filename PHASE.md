@@ -29,7 +29,7 @@ For every ticket, beside its own criteria:
 
 ## T1: Foundations
 
-Status: **Done** · Needs: none · Issue: [#1](https://github.com/Siddhesh-source/aegis/issues/1)
+Status: **Done** · Needs: none · Issue: [#1](https://github.com/Siddhesh-source/seki/issues/1)
 
 The tools that later tickets are judged by. They come first, so that no one tunes a test to fit the code.
 
@@ -60,7 +60,7 @@ The tools that later tickets are judged by. They come first, so that no one tune
 
 ## T2: Algorithms on Redis
 
-Status: **Done** · Needs: T1 · Issue: [#2](https://github.com/Siddhesh-source/aegis/issues/2)
+Status: **Done** · Needs: T1 · Issue: [#2](https://github.com/Siddhesh-source/seki/issues/2)
 
 Six algorithms, each exact or honest about its error.
 
@@ -92,7 +92,7 @@ Six algorithms, each exact or honest about its error.
 
 ## T3: Policies, backends and correctness
 
-Status: **Done** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
+Status: **Done** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/seki/issues/3)
 
 Many limits, one decision, and a clear word on what survives a failure.
 
@@ -126,7 +126,7 @@ Many limits, one decision, and a clear word on what survives a failure.
 
 ## T4: Decision service
 
-Status: **Planned** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/aegis/issues/4)
+Status: **Planned** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/seki/issues/4)
 
 The first version that another service can call.
 
@@ -161,9 +161,9 @@ The first version that another service can call.
 
 ## T5: Resilience
 
-Status: **Planned** · Needs: T4 · Issue: [#5](https://github.com/Siddhesh-source/aegis/issues/5)
+Status: **Planned** · Needs: T4 · Issue: [#5](https://github.com/Siddhesh-source/seki/issues/5)
 
-Aegis breaks, and its callers do not.
+Seki breaks, and its callers do not.
 
 **Work**
 
@@ -194,7 +194,7 @@ Aegis breaks, and its callers do not.
 
 ## T6: Control plane
 
-Status: **Planned** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/aegis/issues/6)
+Status: **Planned** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/seki/issues/6)
 
 Limits change safely, and mistakes can be undone.
 
@@ -203,7 +203,7 @@ Limits change safely, and mistakes can be undone.
 - Versions in PostgreSQL, roles, audit.
 - Snapshots: checked, saved, swapped at once.
 - Shadow, canary, rollback, simulation.
-- `aegisctl`.
+- `sekictl`.
 
 **Acceptance criteria**
 
@@ -226,7 +226,7 @@ Limits change safely, and mistakes can be undone.
 
 ## T7: SDKs, middleware and Envoy
 
-Status: **Planned** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/aegis/issues/7)
+Status: **Planned** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/seki/issues/7)
 
 Four languages and a gateway, one behaviour.
 
@@ -242,7 +242,7 @@ Four languages and a gateway, one behaviour.
 - [ ] The same contract cases pass in all four languages against a real node.
 - [ ] Each SDK is installed from its built package in an empty project.
 - [ ] Each SDK survives the loss of all nodes with each failure mode.
-- [ ] A real Envoy enforces a limit through Aegis, with weights and nested descriptors.
+- [ ] A real Envoy enforces a limit through Seki, with weights and nested descriptors.
 - [ ] A forged `X-Forwarded-For` changes nothing.
 - [ ] `429` carries `Retry-After` and is never cacheable.
 - [ ] Unsupported fields of Envoy are listed, and refused or ignored as documented.
@@ -255,11 +255,11 @@ Four languages and a gateway, one behaviour.
 | B14 | `sdk_overhead_p99` | ≤ 1 ms | Go SDK against raw gRPC, same run |
 | B15 | `batch_speedup` | ≥ 5 ratio | 100 decisions in one batch against 100 calls in a row |
 
-**Success:** A developer who has never seen Aegis protects an endpoint in 15 minutes with the guide. Tried with one person for each language.
+**Success:** A developer who has never seen Seki protects an endpoint in 15 minutes with the guide. Tried with one person for each language.
 
 ## T8: Hot keys, leases and work in progress
 
-Status: **Planned** · Needs: T7 · Issue: [#8](https://github.com/Siddhesh-source/aegis/issues/8)
+Status: **Planned** · Needs: T7 · Issue: [#8](https://github.com/Siddhesh-source/seki/issues/8)
 
 Less traffic to the backend, with a bound that is still known.
 
@@ -291,7 +291,7 @@ Less traffic to the backend, with a bound that is still known.
 
 ## T9: Regions, adaptive limits and fairness
 
-Status: **Planned** · Needs: T8 · Issue: [#9](https://github.com/Siddhesh-source/aegis/issues/9)
+Status: **Planned** · Needs: T8 · Issue: [#9](https://github.com/Siddhesh-source/seki/issues/9)
 
 Limits across regions and among tenants that compete.
 
@@ -325,7 +325,7 @@ Limits across regions and among tenants that compete.
 
 ## T10: Deployment, operations and release
 
-Status: **Planned** · Needs: T9 · Issue: [#10](https://github.com/Siddhesh-source/aegis/issues/10)
+Status: **Planned** · Needs: T9 · Issue: [#10](https://github.com/Siddhesh-source/seki/issues/10)
 
 v1.0.0, or a list of what is missing.
 

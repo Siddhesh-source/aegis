@@ -12,7 +12,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
 
 // Set is everything that one namespace enforces.

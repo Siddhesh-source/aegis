@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/bound"
+	"github.com/Siddhesh-source/seki/internal/bound"
 )
 
 // Plan says how much to send.

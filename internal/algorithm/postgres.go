@@ -20,8 +20,8 @@ type Querier interface {
 }
 
 const (
-	sqlDecide = "SELECT aegis.decide_1($1, $2, $3, $4, $5, $6, $7, $8)"
-	sqlReturn = "SELECT aegis.return_1($1, $2, $3, $4, $5, $6, $7, $8, $9)"
+	sqlDecide = "SELECT seki.decide_1($1, $2, $3, $4, $5, $6, $7, $8)"
+	sqlReturn = "SELECT seki.return_1($1, $2, $3, $4, $5, $6, $7, $8, $9)"
 )
 
 // DecideSQL does the same as Scripts.Decide, in one statement and so in one

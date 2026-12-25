@@ -4,7 +4,7 @@ REST and gRPC offer the same operations. T4 writes them as `api/openapi.yaml` an
 
 ## 1. Decide
 
-`POST /v1/decisions` · gRPC `aegis.v1.DecisionService/Decide`
+`POST /v1/decisions` · gRPC `seki.v1.DecisionService/Decide`
 
 ```json
 {
@@ -96,7 +96,7 @@ Unknown fields are errors, so a misspelt limit is not ignored.
 
 Every change names the version it replaces. If that is no longer the active one, it fails, so two people cannot overwrite each other.
 
-`aegisctl` offers the same: `validate`, `plan`, `apply`, `canary`, `rollback`, `status`, `audit`.
+`sekictl` offers the same: `validate`, `plan`, `apply`, `canary`, `rollback`, `status`, `audit`.
 
 ## 5. HTTP middleware
 
@@ -118,7 +118,7 @@ Go, Java, Python and TypeScript, with the same behaviour and one shared set of c
 
 ## 7. Envoy
 
-Aegis serves `ShouldRateLimit` of `envoy.service.ratelimit.v3`. Envoy's domain names a namespace, bound to the client certificate. A descriptor becomes a set of descriptors in Aegis, and `hits_addend` becomes the cost. If any descriptor is over its limit, the answer is `OVER_LIMIT`. T7 pins the protocol version and lists every field that is not supported.
+Seki serves `ShouldRateLimit` of `envoy.service.ratelimit.v3`. Envoy's domain names a namespace, bound to the client certificate. A descriptor becomes a set of descriptors in Seki, and `hits_addend` becomes the cost. If any descriptor is over its limit, the answer is `OVER_LIMIT`. T7 pins the protocol version and lists every field that is not supported.
 
 ## 8. Limits of a request
 

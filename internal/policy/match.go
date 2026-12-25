@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
 
 // ErrInvalid means that a request can never be decided as it is.
@@ -93,7 +93,7 @@ func (c *Compiled) key(p *Policy, r rule, values map[string]string) string {
 	for _, name := range r.names {
 		own = append(own, name, values[name])
 	}
-	return "aegis:{" + c.digest(partition) + "}:" + c.digest(own)
+	return "seki:{" + c.digest(partition) + "}:" + c.digest(own)
 }
 
 // digest is a keyed hash of 128 bits. Without the secret, nobody who reads the

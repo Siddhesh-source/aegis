@@ -23,7 +23,7 @@ type Pair struct {
 }
 
 // Master is the name under which Sentinel knows the primary.
-const Master = "aegis"
+const Master = "seki"
 
 // Sentinel stops for 30 seconds when its clock jumps, as it can in a virtual
 // machine. So the longest wait is much longer than a failover.

@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/policy"
 )
 
 // Backend decides in one atomic step.

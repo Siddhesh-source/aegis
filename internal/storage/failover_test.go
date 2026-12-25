@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/algorithm"
-	"github.com/Siddhesh-source/aegis/internal/evidence"
-	"github.com/Siddhesh-source/aegis/internal/storage"
-	"github.com/Siddhesh-source/aegis/internal/testenv"
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/evidence"
+	"github.com/Siddhesh-source/seki/internal/storage"
+	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
 // failover is what one of them did to callers.
@@ -119,7 +119,7 @@ func under(t *testing.T, b storage.Backend, how []string, fail func(how string))
 func lanes(t *testing.T, name string, sorts [2]string, open func(*testing.T) (storage.Backend, func(string))) []failover {
 	t.Helper()
 	// Set to the root of a clean repository to publish the numbers.
-	root := os.Getenv("AEGIS_PUBLISH")
+	root := os.Getenv("SEKI_PUBLISH")
 	var commit string
 	if root != "" {
 		err := os.Chdir(root)
@@ -157,7 +157,7 @@ func lanes(t *testing.T, name string, sorts [2]string, open func(*testing.T) (st
 	}
 	if root != "" {
 		if err := evidence.SaveRaw(name, map[string]any{"commit": commit, "date": time.Now().UTC().Format(time.DateOnly),
-			"machine": os.Getenv("AEGIS_MACHINE"), "callers": 32, "failovers": all}); err != nil {
+			"machine": os.Getenv("SEKI_MACHINE"), "callers": 32, "failovers": all}); err != nil {
 			t.Error(err)
 		}
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Siddhesh-source/aegis/internal/bound"
+	"github.com/Siddhesh-source/seki/internal/bound"
 )
 
 // A server that stops for one second makes every request late that was due in

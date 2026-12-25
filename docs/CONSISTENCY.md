@@ -1,6 +1,6 @@
 # Consistency and failure
 
-What Aegis guarantees, when, and what it does not. A guarantee missing here does not exist.
+What Seki guarantees, when, and what it does not. A guarantee missing here does not exist.
 
 **An atomic script is not strong consistency.** Redis copies to replicas asynchronously. Its documentation says that acknowledged writes can be lost in a failover, and that `WAIT` does not change that ([replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/), [`WAIT`](https://redis.io/docs/latest/commands/wait/)).
 
@@ -17,10 +17,10 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 
 `strict` accepts only fail closed. Local fallback for a strict policy is a validation error.
 
-**Assumptions of `strict`:** commits wait for the standby, and only that standby is promoted. Aegis refuses to start, and each decision fails, if PostgreSQL is not set up to wait. Without these, the profile promises nothing.
+**Assumptions of `strict`:** commits wait for the standby, and only that standby is promoted. Seki refuses to start, and each decision fails, if PostgreSQL is not set up to wait. Without these, the profile promises nothing.
 
 - An old primary that lives on after a promotion has lost its standby. So it can acknowledge nothing, and callers get errors until it is stopped. Stop it before you promote: that is faster, and safe with more than one standby.
-- If somebody cancels the wait for the standby, PostgreSQL reports success with a warning. Aegis treats that as a failure, because the commit may be on one server only.
+- If somebody cancels the wait for the standby, PostgreSQL reports success with a warning. Seki treats that as a failure, because the commit may be on one server only.
 - Refusals wait for the standby too.
 - Waiting costs time. On one development machine, 1,500 decisions a second had a P99 of 96 to 201 ms ([B05](../bench/results/B05.json), [raw](../bench/results/raw/B05.json)). Use this profile for quotas, not for every request.
 
@@ -47,7 +47,7 @@ A partition can leave an old Redis primary accepting writes for a while. `min-re
 | `atomic` | One decision; a refusal counts nothing | Redis if all keys are in one hash slot; PostgreSQL always |
 | `compensated` | Counted, then given back. Others may be refused briefly | Redis across slots |
 
-A cluster runs a multi-key script only on keys in one slot. Keys therefore carry a **partition** in braces, usually the tenant: `aegis:{shop:tenant-7}:user:…`. A global limit has a partition of its own, so "tenant and global" cannot be atomic on a cluster. Saving it as `atomic` fails with that reason.
+A cluster runs a multi-key script only on keys in one slot. Keys therefore carry a **partition** in braces, usually the tenant: `seki:{shop:tenant-7}:user:…`. A global limit has a partition of its own, so "tenant and global" cannot be atomic on a cluster. Saving it as `atomic` fails with that reason.
 
 **Cost of the partition:** a huge tenant sits on one Redis node. Leases (T8) are the answer to that.
 
@@ -58,7 +58,7 @@ A check timed out. It may or may not have counted.
 - **Without a request ID,** SDKs do not repeat a check. They apply the failure mode.
 - **With a request ID,** one repetition within the same deadline is safe. The first decision is kept for 60 seconds in the same partition and returned again.
 - The same ID with another cost, key or policy is an error (`REQUEST_ID_CONFLICT`), as long as it falls into the same partition. In another partition nobody remembers the ID, and it is a new request.
-- Aegis itself never sends a decision to a backend twice. The usual Redis client does so on a cluster after a timeout; ours is told not to, and a test holds that.
+- Seki itself never sends a decision to a backend twice. The usual Redis client does so on a cluster after a timeout; ours is told not to, and a test holds that.
 - After 60 seconds, or if Redis lost the record, a repetition may count twice. That refuses early; it does not admit too many.
 
 ## 5. Failures
@@ -79,7 +79,7 @@ A check timed out. It may or may not have counted.
 | `closed` | Does not allow | Refuses good callers |
 | `local` | Applies a set share in memory | Not a global limit, and never reported as one |
 
-**Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Aegis is broken gets `BACKEND_UNAVAILABLE`.
+**Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Seki is broken gets `BACKEND_UNAVAILABLE`.
 
 ## 6. Leases and clocks
 

@@ -47,7 +47,7 @@ func runOnce(ctx context.Context, c Client, s script, keys []string, args []any)
 	return cmd
 }
 
-// Scripts are the two things that Redis does for Aegis.
+// Scripts are the two things that Redis does for Seki.
 type Scripts struct {
 	decide, giveBack script
 }

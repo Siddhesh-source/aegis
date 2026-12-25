@@ -28,7 +28,7 @@ fmt:
 
 ## run: one node on :8080
 run:
-	go run ./cmd/aegis
+	go run ./cmd/seki
 
 help:
 	@sed -n 's/^## //p' Makefile

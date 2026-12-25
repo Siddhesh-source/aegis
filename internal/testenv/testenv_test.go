@@ -20,7 +20,7 @@ func TestRedisCanBeBroken(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: b.Addr, MaxRetries: -1, ReadTimeout: time.Second, DialTimeout: time.Second})
 	defer rdb.Close()
 	breakIt(t, b, func(ctx context.Context) (time.Time, error) {
-		// In a script, as Aegis reads the time.
+		// In a script, as Seki reads the time.
 		got, err := rdb.Eval(ctx, "return redis.call('TIME')[1]", nil).Int64()
 		return time.Unix(got, 0), err
 	})
@@ -122,13 +122,13 @@ func TestRedisCluster(t *testing.T) {
 // The library finds Docker in several ways. No server speaks this version, so
 // none of them works.
 func TestMissingDockerFails(t *testing.T) {
-	if os.Getenv("AEGIS_WITHOUT_DOCKER") != "" {
+	if os.Getenv("SEKI_WITHOUT_DOCKER") != "" {
 		Redis(t)
 		return
 	}
 	t.Parallel()
 	test := exec.Command(os.Args[0], "-test.run", "^TestMissingDockerFails$", "-test.v", "-test.timeout", "60s")
-	test.Env = append(os.Environ(), "AEGIS_WITHOUT_DOCKER=1", "DOCKER_API_VERSION=9.99")
+	test.Env = append(os.Environ(), "SEKI_WITHOUT_DOCKER=1", "DOCKER_API_VERSION=9.99")
 	out, err := test.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "--- FAIL: TestMissingDockerFails") {
 		t.Errorf("got %v:\n%s", err, out)
