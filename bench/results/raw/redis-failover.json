@@ -1,0 +1,168 @@
+{
+  "callers": 32,
+  "commit": "0a9ebe3cd1bb7f35d6fe50678ac0d17fc22009db",
+  "date": "2026-12-25",
+  "failovers": [
+    {
+      "how": "primary frozen, then back",
+      "admitted": 56415,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 96,
+      "gap_seconds": 2.796945082
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 56993,
+      "lost": 321,
+      "worst_key": 11,
+      "failed": 32,
+      "gap_seconds": 1.39244175
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 55340,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 96,
+      "gap_seconds": 3.016469757
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 56465,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 96,
+      "gap_seconds": 3.03612663
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 56307,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 128,
+      "gap_seconds": 3.203233793
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 55669,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 96,
+      "gap_seconds": 3.032089571
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 55296,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 192,
+      "gap_seconds": 5.275782332
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 55437,
+      "lost": 168,
+      "worst_key": 6,
+      "failed": 43,
+      "gap_seconds": 1.232390428
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 56339,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 96,
+      "gap_seconds": 2.704171065
+    },
+    {
+      "how": "primary frozen, then back",
+      "admitted": 57198,
+      "lost": 32,
+      "worst_key": 1,
+      "failed": 32,
+      "gap_seconds": 1.218163664
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4827,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9821,
+      "gap_seconds": 2.184362271
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4381,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9882,
+      "gap_seconds": 2.328817134
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4385,
+      "lost": 3,
+      "worst_key": 1,
+      "failed": 11320,
+      "gap_seconds": 2.339156982
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4565,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9620,
+      "gap_seconds": 2.198347438
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4564,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 11006,
+      "gap_seconds": 2.332622274
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4346,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 10726,
+      "gap_seconds": 2.351152424
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4327,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 10503,
+      "gap_seconds": 2.327829637
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4572,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9765,
+      "gap_seconds": 2.1392424979999998
+    },
+    {
+      "how": "primary killed",
+      "admitted": 5190,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9905,
+      "gap_seconds": 2.308323228
+    },
+    {
+      "how": "primary killed",
+      "admitted": 4682,
+      "lost": 0,
+      "worst_key": 0,
+      "failed": 9883,
+      "gap_seconds": 2.262508109
+    }
+  ],
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5"
+}

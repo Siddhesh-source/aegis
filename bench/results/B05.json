@@ -1,0 +1,15 @@
+{
+  "target": "B05",
+  "commit": "0a9ebe3cd1bb7f35d6fe50678ac0d17fc22009db",
+  "date": "2026-12-25",
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5",
+  "topology": "Rig, PostgreSQL 18.7 and its synchronous standby in containers, all on one machine",
+  "command": "go run ./cmd/decide -target B05 -postgres DSN -machine AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5 -topology Rig, PostgreSQL 18.7 and its synchronous standby in containers, all on one machine",
+  "offered": 1500,
+  "runs": [
+    1495.3630515426805,
+    1498.1769584497583,
+    1499.448959404884
+  ],
+  "raw": "bench/results/raw/B05.json"
+}
