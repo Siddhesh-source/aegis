@@ -10,7 +10,8 @@ Each appears in the ticket that needs it. Names may change; the borders should n
 | `algorithm` | Models, scripts and numbers of the six algorithms; `replay` compares them | T2 |
 | `evidence` | Writes the results that `repocheck` reads | T2 |
 | `policy` | Descriptors, matching, validation, keys | T3 |
-| `storage` | Contract; `redis`, `postgres` and `memory` below it | T3 |
+| `decision` | Finds the limits of a request, and counts on all or none | T3 |
+| `storage` | The contract of a backend, and its implementations | T3 |
 | `server` | REST, gRPC, batches, credentials | T4 |
 | `resilience` | Breaker, shedding, failure modes | T5 |
 | `control` | Versions, snapshots, roles, audit | T6 |

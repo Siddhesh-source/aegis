@@ -92,7 +92,7 @@ Six algorithms, each exact or honest about its error.
 
 ## T3: Policies, backends and correctness
 
-Status: **Planned** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
+Status: **In progress** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
 
 Many limits, one decision, and a clear word on what survives a failure.
 

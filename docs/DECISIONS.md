@@ -124,3 +124,32 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 **Price:** state of at most 33 counts instead of 2, and up to 1/32 of a window more patience. Even traffic at the limit got 1.3% less through than with an exact log.
 **Changes the ticket:** T2 asked to reproduce the worst case of the estimate. It now asks that hostile traffic gains nothing, which is stricter.
 **Found on the way:** the first version of the slots remembered only the newest slot, not the latest moment. After a clock went back within one slot, a dropped slot was missing, and 20 requests got into a window of 17. A random test in CI found it (seed 18012539239843498032). The state now holds the exact time, a fixed test covers the case, and the random test runs ten times as many cases.
+
+### D-021 · One script for all limits of a request
+2026-12-25
+**Context:** four limits must count together or not at all, in one round trip, with a request ID.
+**Options:** one script call for each limit in a transaction (cannot stop at a refusal); one script with all six algorithms.
+**Choice:** one script. Each algorithm first judges without a change, then counts if all agree. The record of the request ID is written in the same step.
+**Found on the way,** by comparing millions of random joint steps with the models: a marker in the sliding log could hide a real entry, and a bucket could be refilled by giving back to a state that was created after the clock had gone back. Both are fixed and have tests.
+
+### D-022 · Decisions are never repeated by the Redis client
+2026-12-25
+**Context:** the cluster client of go-redis sends a command again after a timeout or a lost connection, also with `MaxRetries: -1`. A script that had already run would count twice.
+**Choice:** every script is sent as a command that must not be repeated. Redirects to another node are still followed, as nothing has run then.
+
+### D-023 · The strict backend is one function in PostgreSQL
+2026-12-25
+**Context:** a strict decision must lock, judge and commit. With one statement for each step, locks would be held over several round trips.
+**Options:** transactions driven from Go; functions in PL/pgSQL.
+**Choice:** functions, called with one statement. They are compared with the same models as the Redis scripts. Their names carry a version, so that old and new nodes can share a database.
+**Cost:** a third version of each algorithm. Rows that expired are removed by `Clean`, which a node must call (T4).
+
+### D-024 · A warning from PostgreSQL is a failure
+2026-12-25
+**Context:** when the wait for the standby is cancelled, the commit "succeeds" with a warning that has no code of its own. A test showed that a filter on codes let it through.
+**Choice:** any warning during a decision means that the decision is not acknowledged.
+
+### D-025 · Failovers are tested with both sorts of old primary
+2026-12-25
+**Context:** a primary can die, or only be out of reach and come back.
+**Choice:** 20 failovers under load for each backend, half of each sort. What callers were told is compared with what the backend still counts. For Redis the loss is published; for PostgreSQL any loss fails the test.

@@ -1,25 +1,37 @@
--- State: start of the window, count.
-local limit, length, offset = tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
-local real = clock()
-local from, count = stored()
-local now = math.max(real, from or 0) -- a clock that went back stays in the later window
-
-local start, finish
-if length > 0 then
-  start = now - (now - offset) % length
-  finish = start + length
-else -- days and months differ in length, so the caller sends their edges
-  for i = 5, #ARGV - 1 do
-    local a, b = tonumber(ARGV[i]), tonumber(ARGV[i + 1])
-    if a <= now and now < b then start, finish = a, b end
+-- Fixed window. State: start of the window, what it holds.
+local function window(at, length, offset, ...)
+  if length > 0 then
+    local start = at - (at - offset) % length
+    return start, start + length
   end
-  if not start then return {-1, now} end
+  -- Days and months differ in length, so the caller sends their edges.
+  local edges = {...}
+  for i = 1, #edges - 1 do
+    if edges[i] <= at and at < edges[i + 1] then return edges[i], edges[i + 1] end
+  end
 end
-if from ~= start then count = 0 end
 
-local allowed = count + cost <= limit
-if allowed then
-  count = count + cost
-  save(finish - real, start, count)
+count.fixed_window = function(key, cost, limit, length, offset, ...)
+  local real = clock()
+  local from, held = stored(key)
+  local now = math.max(real, from or 0) -- a clock that went back stays in the later window
+  local start, finish = window(now, length, offset, ...)
+  if not start then return nil, now end
+  if from ~= start then held = 0 end
+
+  local allowed = held + cost <= limit
+  return allowed, function(counts)
+    if counts then
+      held = held + cost
+      save(key, finish - real, start, held)
+    end
+    return answer(allowed, limit - held, finish - real, held > 0 and finish - real or 0, now)
+  end
 end
-return answer(allowed, limit - count, finish - real, count > 0 and finish - real or 0, now)
+
+give.fixed_window = function(key, cost, at, _, ...)
+  local from, held = stored(key)
+  if from and from == window(at, ...) then -- still the window it was counted in
+    correct(key, from, math.max(0, held - cost))
+  end
+end

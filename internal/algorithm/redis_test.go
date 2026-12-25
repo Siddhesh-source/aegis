@@ -1,8 +1,12 @@
 package algorithm_test
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"math/rand/v2"
+	"net"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -35,13 +39,19 @@ func hourly(kind algorithm.Kind, n int64) algorithm.Limit {
 	return l
 }
 
+var scripts = algorithm.NewScripts("")
+
+func one(key string, l algorithm.Limit, cost int64) algorithm.Request {
+	return algorithm.Request{Counts: []algorithm.Count{{Key: key, Limit: l}}, Cost: cost}
+}
+
 func take(t *testing.T, rdb *redis.Client, key string, l algorithm.Limit, cost int64) algorithm.Decision {
 	t.Helper()
-	d, err := algorithm.Take(t.Context(), rdb, key, l, cost)
+	d, err := scripts.Decide(t.Context(), rdb, one(key, l, cost))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d
+	return d.Limits[0]
 }
 
 func each(t *testing.T, test func(*testing.T, algorithm.Kind)) {
@@ -61,13 +71,24 @@ func TestOnRedis(t *testing.T) {
 	t.Run("ScriptsMatchTheirModels", func(t *testing.T) {
 		seed := rand.Uint64()
 		for _, kind := range algorithm.Kinds {
-			res, err := replay.Run(t.Context(), rdb, "replay:"+string(kind), kind, 30_000, seed)
+			res, err := replay.Run(t.Context(), replay.OnRedis(rdb), "replay:"+string(kind), kind, 30_000, seed)
 			if err != nil || res.Mismatches > 0 {
 				t.Errorf("seed %d, %s: %d mismatches, %v\n%s", seed, kind, res.Mismatches, err, res.First)
 			}
 			if res.Allowed < res.Steps/20 || res.Allowed > res.Steps*19/20 {
 				t.Errorf("%s: %d of %d allowed prove little", kind, res.Allowed, res.Steps)
 			}
+		}
+	})
+
+	t.Run("SeveralLimitsMatchTheirModels", func(t *testing.T) {
+		seed := rand.Uint64()
+		res, err := replay.Together(t.Context(), replay.OnRedis(rdb), "together", 100_000, seed)
+		if err != nil || res.Mismatches > 0 {
+			t.Errorf("seed %d: %d mismatches, %v\n%s", seed, res.Mismatches, err, res.First)
+		}
+		if res.Allowed < res.Steps/20 || res.Allowed > res.Steps*19/20 {
+			t.Errorf("%d of %d allowed prove little", res.Allowed, res.Steps)
 		}
 	})
 
@@ -109,7 +130,7 @@ func TestOnRedis(t *testing.T) {
 				for range 1000 {
 					wg.Go(func() {
 						<-start
-						d, err := algorithm.Take(t.Context(), rdb, key, l, 1)
+						d, err := scripts.Decide(t.Context(), rdb, one(key, l, 1))
 						if err != nil {
 							t.Error(err)
 						}
@@ -212,5 +233,54 @@ func TestLogIsBounded(t *testing.T) {
 		if n := rdb.ZCard(t.Context(), "log:"+l.Tag()).Val(); n > 2*l.Count {
 			t.Fatalf("%d entries after %d requests, for a limit of %d", n, i, l.Count)
 		}
+	}
+}
+
+// deaf is a connection that loses the answers to scripts while lose is set.
+// The server has run them.
+type deaf struct {
+	net.Conn
+	lose *atomic.Bool
+	sent atomic.Bool
+}
+
+func (d *deaf) Write(b []byte) (int, error) {
+	if d.lose.Load() && bytes.Contains(b, []byte("evalsha")) {
+		d.sent.Store(true)
+	}
+	return d.Conn.Write(b)
+}
+
+func (d *deaf) Read(b []byte) (int, error) {
+	n, err := d.Conn.Read(b)
+	if err == nil && d.sent.Load() {
+		return 0, io.EOF
+	}
+	return n, err
+}
+
+// The client of a cluster repeats a command after a lost answer, unless it is
+// told not to. Then the request would count twice.
+func TestLostAnswerCountsOnce(t *testing.T) {
+	t.Parallel()
+	var lose atomic.Bool
+	rdb := redis.NewClusterClient(&redis.ClusterOptions{Addrs: testenv.RedisCluster(t), MaxRetries: -1,
+		Dialer: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			return &deaf{Conn: c, lose: &lose}, err
+		}})
+	defer rdb.Close()
+	ask := one("key", hourly(algorithm.GCRA, 100), 1)
+	if _, err := scripts.Decide(t.Context(), rdb, ask); err != nil {
+		t.Fatal(err)
+	}
+	lose.Store(true)
+	if a, err := scripts.Decide(t.Context(), rdb, ask); err == nil {
+		t.Fatalf("the answer was not lost: %+v", a)
+	}
+	lose.Store(false)
+	a, err := scripts.Decide(t.Context(), rdb, ask)
+	if err != nil || a.Limits[0].Remaining != 97 {
+		t.Errorf("after three requests, %+v, %v", a, err)
 	}
 }

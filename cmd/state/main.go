@@ -105,7 +105,7 @@ func mismatches(ctx context.Context, rdb *redis.Client, steps, run int, seed uin
 	total := 0.0
 	for _, kind := range algorithm.Kinds {
 		wg.Go(func() {
-			res, err := replay.Run(ctx, rdb, fmt.Sprint(kind, run), kind, steps, seed)
+			res, err := replay.Run(ctx, replay.OnRedis(rdb), fmt.Sprint(kind, run), kind, steps, seed)
 			mu.Lock()
 			defer mu.Unlock()
 			results[kind] = res
@@ -120,6 +120,7 @@ func mismatches(ctx context.Context, rdb *redis.Client, steps, run int, seed uin
 func bytesPerKey(ctx context.Context, rdb *redis.Client, keys, run int, _ uint64) (float64, any, error) {
 	// Nobody is back to a full burst before the measurement ends.
 	limit := algorithm.Limit{Kind: algorithm.GCRA, Count: 1, Period: 3600 * 1e6, Burst: 10}
+	scripts := algorithm.NewScripts("")
 	before, err := usedMemory(ctx, rdb)
 	if err != nil {
 		return 0, nil, err
@@ -130,7 +131,8 @@ func bytesPerKey(ctx context.Context, rdb *redis.Client, keys, run int, _ uint64
 		wg.Go(func() {
 			for i := w; i < keys && errs[w] == nil; i += len(errs) {
 				// As long as a real key: a prefix and 128 bits of a hash.
-				_, errs[w] = algorithm.Take(ctx, rdb, fmt.Sprintf("aegis:{%016x%016x}", run, i), limit, 1)
+				key := fmt.Sprintf("aegis:{%016x%016x}", run, i)
+				_, errs[w] = scripts.Decide(ctx, rdb, algorithm.Request{Counts: []algorithm.Count{{Key: key, Limit: limit}}, Cost: 1})
 			}
 		})
 	}
