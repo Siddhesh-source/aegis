@@ -13,7 +13,7 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 |---|---|---|---|---|---|
 | R-ARC-1 | Architecture, decisions, threat model and traceability published | 1, 2 | T1 | Proven | [Design](DESIGN.md), [decisions](DECISIONS.md), [threat model](THREAT_MODEL.md), this file |
 | R-ARC-2 | Data plane and control plane run and scale separately | 2, 7 | T6 | Planned | |
-| R-ARC-3 | Storage contract; unsupported combinations of policy and backend refused | 2, 5 | T3 | Planned | |
+| R-ARC-3 | Storage contract; unsupported combinations of policy and backend refused | 2, 5 | T3 | Proven | [Contract](../internal/storage/storage.go), [refusals](../internal/policy/policy_test.go) |
 | R-ALG-1 | Fixed window | 3 | T2 | Proven | [Script](../internal/algorithm/lua/fixed_window.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
 | R-ALG-2 | Token bucket | 3 | T2 | Proven | [Script](../internal/algorithm/lua/token_bucket.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
 | R-ALG-3 | Sliding window counter, error stated and measured | 3 | T2 | Proven | [Script](../internal/algorithm/lua/sliding_counter.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json), [error](../bench/results/raw/sliding-counter-error.json) |
@@ -21,18 +21,18 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-ALG-5 | Leaky bucket as policing | 3 | T2 | Proven | [Script](../internal/algorithm/lua/leaky_bucket.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
 | R-ALG-6 | GCRA | 3 | T2 | Proven | [Script](../internal/algorithm/lua/gcra.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json), [B03](../bench/results/B03.json) |
 | R-ALG-7 | Models, overflow limits, clock rollback, expiry, change of numbers | 3 | T2 | Proven | [Contract](ALGORITHMS.md), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
-| R-POL-1 | Limits by user, address, tenant, API key, endpoint, global, any descriptor | 4 | T3 | Planned | |
-| R-POL-2 | Composite keys, hierarchy, several windows, weights, bursts | 4 | T3 | Planned | |
-| R-POL-3 | Precedence, conflicts, missing descriptors, unknown policies, maximums | 4 | T3 | Planned | |
-| R-POL-4 | Authorized exemptions | 4 | T3 | Planned | |
-| R-POL-5 | Canonical keys, IPv4 and IPv6 | 4 | T3 | Planned | |
+| R-POL-1 | Limits by user, address, tenant, API key, endpoint, global, any descriptor | 4 | T3 | Proven | [Matching](../internal/policy/policy_test.go) |
+| R-POL-2 | Composite keys, hierarchy, several windows, weights, bursts | 4 | T3 | Proven | [Matching](../internal/policy/policy_test.go), [several limits](../internal/decision/decision_test.go) |
+| R-POL-3 | Precedence, conflicts, missing descriptors, unknown policies, maximums | 4 | T3 | Proven | [Matching and conflicts](../internal/policy/policy_test.go), [reasons](../internal/decision/decision_test.go) |
+| R-POL-4 | Authorized exemptions | 4 | T3 | Proven | [Credentials](../internal/policy/policy_test.go) |
+| R-POL-5 | Canonical keys, IPv4 and IPv6 | 4 | T3 | Proven | [Addresses, and fuzzing of keys](../internal/policy/policy_test.go) |
 | R-POL-6 | Validation and simulation before activation | 4, 7 | T6 | Planned | |
 | R-COR-1 | Atomic check and count, shared by all nodes | 5 | T2 | Proven | [1,000 requests at once](../internal/algorithm/redis_test.go) |
-| R-COR-2 | All-or-nothing, or compensated; impossible combinations refused | 4, 5 | T3 | Planned | |
-| R-COR-3 | Safe repetition with request IDs | 5 | T3 | Planned | |
-| R-COR-4 | Consistency profiles, strict profile on an authoritative backend | 5 | T3 | Planned | |
-| R-COR-5 | Redis alone, with failover, and as a cluster | 2, 5 | T3 | Planned | |
-| R-COR-6 | Overshoot stated and measured for failover and lost state | 5 | T3 | Planned | |
+| R-COR-2 | All-or-nothing, or compensated; impossible combinations refused | 4, 5 | T3 | Proven | [Several limits](../internal/decision/decision_test.go), [refusals](../internal/policy/policy_test.go), [giving back](../internal/algorithm/model_test.go), [B04](../bench/results/B04.json) |
+| R-COR-3 | Safe repetition with request IDs | 5 | T3 | Proven | `TestLostAnswers` in [this test](../internal/decision/decision_test.go), [on a cluster](../internal/algorithm/redis_test.go) |
+| R-COR-4 | Consistency profiles, strict profile on an authoritative backend | 5 | T3 | Proven | [Strict backend](../internal/storage/postgres_test.go), [failover](../internal/storage/failover_test.go), [B05](../bench/results/B05.json) |
+| R-COR-5 | Redis alone, with failover, and as a cluster | 2, 5 | T3 | Proven | [Alone and as a cluster](../internal/decision/decision_test.go), [with Sentinel](../internal/storage/failover_test.go) |
+| R-COR-6 | Overshoot stated and measured for failover and lost state | 5 | T3 | Proven | [Redis failover](../bench/results/raw/redis-failover.json), [PostgreSQL failover](../bench/results/raw/postgres-failover.json), `TestLostState` in [this test](../internal/decision/decision_test.go) |
 | R-RES-1 | Fail open, fail closed and local fallback for each policy | 6 | T5 | Planned | |
 | R-RES-2 | Deadlines, cancellation, breaker, bounded pools and repetitions | 6 | T5 | Planned | |
 | R-RES-3 | Load shedding with bounded queues | 6 | T5 | Planned | |
@@ -83,10 +83,10 @@ Described in [`PROOF.md`](PROOF.md) §2.
 |---|---|---|---|---|---|
 | A01 | Scenario A01 | 13 | T2 | Proven | `ConcurrentRequests` in [this test](../internal/algorithm/redis_test.go) |
 | A02 | Scenario A02 | 13 | T4 | Planned | |
-| A03 | Scenario A03 | 13 | T3 | Planned | |
-| A04 | Scenario A04 | 13 | T3 | Planned | |
+| A03 | Scenario A03 | 13 | T3 | Proven | `TestLostAnswers` in [this test](../internal/decision/decision_test.go) |
+| A04 | Scenario A04 | 13 | T3 | Proven | `TestSeveralLimits` in [this test](../internal/decision/decision_test.go), [refusals](../internal/policy/policy_test.go) |
 | A05 | Scenario A05 | 13 | T5 | Planned | |
-| A06 | Scenario A06 | 13 | T3 | Planned | |
+| A06 | Scenario A06 | 13 | T3 | Proven | `TestRedisFailover` in [this test](../internal/storage/failover_test.go), [lost quota](../bench/results/raw/redis-failover.json) |
 | A07 | Scenario A07 | 13 | T6 | Planned | |
 | A08 | Scenario A08 | 13 | T8 | Planned | |
 | A09 | Scenario A09 | 13 | T5 | Planned | |

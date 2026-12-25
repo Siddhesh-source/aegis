@@ -22,6 +22,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 - An old primary that lives on after a promotion has lost its standby. So it can acknowledge nothing, and callers get errors until it is stopped. Stop it before you promote: that is faster, and safe with more than one standby.
 - If somebody cancels the wait for the standby, PostgreSQL reports success with a warning. Aegis treats that as a failure, because the commit may be on one server only.
 - Refusals wait for the standby too.
+- Waiting costs time. On one development machine, 1,500 decisions a second had a P99 of 96 to 201 ms ([B05](../bench/results/B05.json), [raw](../bench/results/raw/B05.json)). Use this profile for quotas, not for every request.
 
 ## 2. How many too many
 
@@ -29,7 +30,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 |---|---|
 | Healthy, exact algorithm | 0 |
 | Healthy, sliding window counter | 0. It may refuse up to 1/32 of a window too long ([`ALGORITHMS.md`](ALGORITHMS.md) §4) |
-| Redis failover | What was admitted in the lost moments, for each key. Measured in T3 |
+| Redis failover | What was admitted in the lost moments, for each key. In 20 failovers under load, 16 lost nothing; the worst lost 321 decisions, at most 11 for one key ([raw](../bench/results/raw/redis-failover.json)). Another network or load gives other numbers |
 | Redis lost everything | One fresh limit for each key |
 | Local fallback | Sum of the shares given to the nodes and SDKs |
 | Fail open | No bound |
