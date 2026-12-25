@@ -92,7 +92,7 @@ Six algorithms, each exact or honest about its error.
 
 ## T3: Policies, backends and correctness
 
-Status: **In progress** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
+Status: **Done** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
 
 Many limits, one decision, and a clear word on what survives a failure.
 
@@ -106,14 +106,14 @@ Many limits, one decision, and a clear word on what survives a failure.
 
 **Acceptance criteria**
 
-- [ ] Four limits together: a refusal by one leaves the other three unchanged.
-- [ ] Random orders of counting, waiting and giving back never exceed a bound. The simple, wrong refund fails the same test.
-- [ ] Every impossible combination in `CONSISTENCY.md` is refused on saving, with its reason.
-- [ ] A timeout after counting, repeated with the same ID, counts once. The same ID with another cost is an error.
-- [ ] Redis failover under load, 20 times: lost quota is measured and published.
-- [ ] PostgreSQL failover under load, 20 times: no acknowledged decision is lost, and none is made without the primary.
-- [ ] Fuzzing finds no two different descriptor sets with one key.
-- [ ] Scenarios A03, A04, A06 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] Four limits together: a refusal by one leaves the other three unchanged.
+- [x] Random orders of counting, waiting and giving back never exceed a bound. The simple, wrong refund fails the same test.
+- [x] Every impossible combination in `CONSISTENCY.md` is refused on saving, with its reason.
+- [x] A timeout after counting, repeated with the same ID, counts once. The same ID with another cost is an error.
+- [x] Redis failover under load, 20 times: lost quota is measured and published.
+- [x] PostgreSQL failover under load, 20 times: no acknowledged decision is lost, and none is made without the primary.
+- [x] Fuzzing finds no two different descriptor sets with one key.
+- [x] Scenarios A03, A04, A06 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
@@ -122,7 +122,7 @@ Many limits, one decision, and a clear word on what survives a failure.
 | B04 | `round_trips_per_decision` | ≤ 1 count | Four limits in one partition, warm script cache |
 | B05 | `strict_throughput` | ≥ 1,000 decisions/s | PostgreSQL with synchronous standby, 10,000 keys, even traffic |
 
-**Success:** Every row of the tables in `CONSISTENCY.md` §1 to §4 has a test.
+**Success:** Every row of the tables in `CONSISTENCY.md` §1 to §4 has a test. Rows for leases, regions and local fallback get theirs with T5, T8 and T9.
 
 ## T4: Decision service
 

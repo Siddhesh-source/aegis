@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -14,11 +15,14 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	dockernet "github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -72,20 +76,10 @@ func start(t testing.TB, base string, port int, env map[string]string, ready wai
 	testcontainers.CleanupNetwork(t, nw)
 	must(t, "Docker is needed for this test", err)
 
-	var server testcontainers.Container
-	for range 5 {
-		var c *testcontainers.DockerContainer
-		c, err = testcontainers.Run(ctx, "", testcontainers.WithDockerfile(image(t, base)),
-			testcontainers.WithEnv(env), testcontainers.WithCmd(command...),
-			network.WithNetwork([]string{"backend"}, nw), testcontainers.WithWaitStrategy(ready))
-		testcontainers.CleanupContainer(t, c)
-		server = c
-		// Tests of several packages build the same image at the same time, and
-		// only one of them may name it. The next build comes from the cache.
-		if err == nil || !strings.Contains(err.Error(), "AlreadyExists") {
-			break
-		}
-	}
+	server, err := testcontainers.Run(ctx, image(t, base),
+		testcontainers.WithEnv(env), testcontainers.WithCmd(command...),
+		network.WithNetwork([]string{"backend"}, nw), testcontainers.WithWaitStrategy(ready))
+	testcontainers.CleanupContainer(t, server)
 	must(t, "start "+base, err)
 
 	proxy, err := testcontainers.Run(ctx, proxyImage, testcontainers.WithExposedPorts("8474/tcp", "1000/tcp"),
@@ -196,17 +190,43 @@ func samePorts(t testing.TB, n int) (ports, addrs []string, bindings dockernet.P
 	return ports, addrs, bindings
 }
 
-func image(t testing.TB, base string) testcontainers.FromDockerfile {
+// image returns the name of the image for a base, and builds it if this
+// machine does not have it yet.
+//
+// Tests of several packages run at the same time. Building an image again
+// takes its name away for a moment, and then nobody can start it. So it is
+// built once, under a lock, and its name changes with its content.
+func image(t testing.TB, base string) string {
 	t.Helper()
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "aegis-test-image.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	must(t, "lock the images", err)
+	defer lock.Close() // unlocks
+	must(t, "lock the images", syscall.Flock(int(lock.Fd()), syscall.LOCK_EX))
+
+	name, tag, _ := strings.Cut(base, ":")
+	name, tag = "aegis-test-"+name, fmt.Sprintf("%s-%.6x", tag, sha256.Sum256(dockerfile))
+	c := docker(t)
+	defer c.Close()
+	if _, err := c.ImageInspect(t.Context(), name+":"+tag); err == nil {
+		return name + ":" + tag
+	} else if !errdefs.IsNotFound(err) {
+		must(t, "look for the image", err)
+	}
+
 	var archive bytes.Buffer
 	w := tar.NewWriter(&archive)
 	must(t, "pack the Dockerfile", w.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o644, Size: int64(len(dockerfile))}))
-	_, err := w.Write(dockerfile)
+	_, err = w.Write(dockerfile)
 	must(t, "pack the Dockerfile", err)
 	must(t, "pack the Dockerfile", w.Close())
-	name, tag, _ := strings.Cut(base, ":")
-	return testcontainers.FromDockerfile{ContextArchive: bytes.NewReader(archive.Bytes()), Repo: "aegis-test-" + name, Tag: tag,
-		BuildArgs: map[string]*string{"BASE": &base}, KeepImage: true, BuildLogWriter: buildLog()}
+	provider, err := testcontainers.NewDockerProvider()
+	must(t, "reach Docker", err)
+	defer provider.Close()
+	built, err := provider.BuildImage(t.Context(), &testcontainers.ContainerRequest{FromDockerfile: testcontainers.FromDockerfile{
+		ContextArchive: bytes.NewReader(archive.Bytes()), Repo: name, Tag: tag,
+		BuildArgs: map[string]*string{"BASE": &base}, KeepImage: true, BuildLogWriter: buildLog()}})
+	must(t, "build "+name, err)
+	return built
 }
 
 func buildLog() io.Writer {
