@@ -1,0 +1,125 @@
+[
+  {
+    "algorithms": {
+      "fixed_window": {
+        "Steps": 1000000,
+        "Allowed": 700751,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "gcra": {
+        "Steps": 1000000,
+        "Allowed": 287227,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "leaky_bucket": {
+        "Steps": 1000000,
+        "Allowed": 612394,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_counter": {
+        "Steps": 1000000,
+        "Allowed": 711587,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_log": {
+        "Steps": 1000000,
+        "Allowed": 637798,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "token_bucket": {
+        "Steps": 1000000,
+        "Allowed": 582199,
+        "Mismatches": 0,
+        "First": ""
+      }
+    },
+    "seed": 1798217843217631844
+  },
+  {
+    "algorithms": {
+      "fixed_window": {
+        "Steps": 1000000,
+        "Allowed": 696755,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "gcra": {
+        "Steps": 1000000,
+        "Allowed": 283366,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "leaky_bucket": {
+        "Steps": 1000000,
+        "Allowed": 606035,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_counter": {
+        "Steps": 1000000,
+        "Allowed": 709968,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_log": {
+        "Steps": 1000000,
+        "Allowed": 635678,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "token_bucket": {
+        "Steps": 1000000,
+        "Allowed": 579244,
+        "Mismatches": 0,
+        "First": ""
+      }
+    },
+    "seed": 1798218015015890223
+  },
+  {
+    "algorithms": {
+      "fixed_window": {
+        "Steps": 1000000,
+        "Allowed": 699972,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "gcra": {
+        "Steps": 1000000,
+        "Allowed": 288289,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "leaky_bucket": {
+        "Steps": 1000000,
+        "Allowed": 611917,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_counter": {
+        "Steps": 1000000,
+        "Allowed": 712960,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "sliding_window_log": {
+        "Steps": 1000000,
+        "Allowed": 636322,
+        "Mismatches": 0,
+        "First": ""
+      },
+      "token_bucket": {
+        "Steps": 1000000,
+        "Allowed": 582751,
+        "Mismatches": 0,
+        "First": ""
+      }
+    },
+    "seed": 1798218096489886980
+  }
+]

@@ -135,8 +135,9 @@ It happens at most once per request ID. Until then others may be refused needles
 
 | Claim | Evidence |
 |---|---|
-| Script and model agree on 1,000,000 random steps each, with weights, a clock that goes back and new numbers | Target B02, [compared here](../internal/algorithm/replay/replay.go) |
+| Script and model agree on 1,000,000 random steps each, with weights, a clock that goes back and new numbers | [B02](../bench/results/B02.json), by [this comparison](../internal/algorithm/replay/replay.go) |
 | The bounds of §1 hold, retry times are exact, expiry loses nothing | [Test of the models](../internal/algorithm/model_test.go) |
 | 1,000 requests at once on a limit of 100 admit 100, a hundred times in a row | [Test on Redis](../internal/algorithm/redis_test.go) |
 | No timing beats the sliding counter | [Test of the models](../internal/algorithm/model_test.go), `TestSlidingCounterCannotBeGamed` |
 | The tests notice when a rule is missing | [Guards](../cmd/guards/list.go) |
+| An active GCRA key is small | [B03](../bench/results/B03.json) |

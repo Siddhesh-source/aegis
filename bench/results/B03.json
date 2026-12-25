@@ -1,0 +1,14 @@
+{
+  "target": "B03",
+  "commit": "5408a31f117b2d8225f4ac728f3ba09452431321",
+  "date": "2026-12-25",
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5",
+  "topology": "Redis 8.12.2 in a container on the same machine",
+  "command": "go run ./cmd/state -target B03 -redis 127.0.0.1:16380 -machine AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5 -topology Redis 8.12.2 in a container on the same machine",
+  "runs": [
+    108.454232,
+    108.1668,
+    108.184544
+  ],
+  "raw": "bench/results/raw/B03.json"
+}

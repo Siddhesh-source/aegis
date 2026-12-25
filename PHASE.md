@@ -60,7 +60,7 @@ The tools that later tickets are judged by. They come first, so that no one tune
 
 ## T2: Algorithms on Redis
 
-Status: **Planned** · Needs: T1 · Issue: [#2](https://github.com/Siddhesh-source/aegis/issues/2)
+Status: **Done** · Needs: T1 · Issue: [#2](https://github.com/Siddhesh-source/aegis/issues/2)
 
 Six algorithms, each exact or honest about its error.
 
@@ -73,13 +73,13 @@ Six algorithms, each exact or honest about its error.
 
 **Acceptance criteria**
 
-- [ ] Script and model agree on 1,000,000 random steps for each algorithm, with weights, rollbacks and changed numbers.
-- [ ] 1,000 concurrent requests on a fresh limit of 100 admit exactly 100, 100 times in a row.
-- [ ] The error of the sliding window counter is measured for even, bursty and hostile traffic, and hostile traffic gets no more than the limit into any window (D-020).
-- [ ] State is gone after its expiry, and never before it equals an empty state.
-- [ ] Largest and smallest allowed numbers are tested. One step beyond them is refused.
-- [ ] Each safety rule in a script has a guard.
-- [ ] Scenarios A01, A13 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] Script and model agree on 1,000,000 random steps for each algorithm, with weights, rollbacks and changed numbers.
+- [x] 1,000 concurrent requests on a fresh limit of 100 admit exactly 100, 100 times in a row.
+- [x] The error of the sliding window counter is measured for even, bursty and hostile traffic, and hostile traffic gets no more than the limit into any window (D-020).
+- [x] State is gone after its expiry, and never before it equals an empty state.
+- [x] Largest and smallest allowed numbers are tested. One step beyond them is refused.
+- [x] Each safety rule in a script has a guard.
+- [x] Scenarios A01, A13 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
