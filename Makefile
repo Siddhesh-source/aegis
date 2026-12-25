@@ -1,11 +1,15 @@
-.PHONY: verify test check lint fmt run help
+.PHONY: verify test guards check lint fmt run help
 
 ## verify: everything CI requires, except the scans
-verify: lint check test
+verify: lint check test guards
 	go build ./...
 	go vet ./...
 
-## test: tests with the race detector
+## guards: take away each safety rule and expect a test to fail
+guards:
+	go run ./cmd/guards
+
+## test: tests with the race detector; needs Docker
 test:
 	go test -race -count=1 ./...
 

@@ -1,0 +1,239 @@
+// Package testenv starts real Redis and PostgreSQL servers for tests, and
+// breaks them on request. Without Docker a test fails. It never skips.
+package testenv
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/api/types/container"
+	dockernet "github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/network"
+	"github.com/testcontainers/testcontainers-go/wait"
+)
+
+const (
+	redisImage    = "redis:8.12.2"
+	postgresImage = "postgres:18.7"
+	proxyImage    = "ghcr.io/shopify/toxiproxy:2.13.0"
+)
+
+//go:embed Dockerfile
+var dockerfile []byte
+
+// Backend is one server that a test can break. All traffic to Addr passes a
+// proxy, where it can be slowed or cut.
+type Backend struct {
+	Addr string // host:port
+
+	server testcontainers.Container
+	proxy  string // address of the proxy's own API
+}
+
+// Redis starts one Redis, with the settings that Aegis asks for.
+func Redis(t testing.TB) *Backend {
+	t.Helper()
+	return start(t, redisImage, 6379, nil,
+		wait.ForLog("Ready to accept connections"),
+		"redis-server", "--maxmemory-policy", "noeviction", "--save", "")
+}
+
+// Postgres starts one PostgreSQL. DSN gives its address.
+func Postgres(t testing.TB) *Backend {
+	t.Helper()
+	return start(t, postgresImage, 5432, map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust"},
+		// It starts twice: once to set itself up.
+		wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+		"postgres")
+}
+
+// DSN is the connection string of a PostgreSQL backend.
+func (b *Backend) DSN() string { return "postgres://postgres@" + b.Addr + "/postgres?sslmode=disable" }
+
+func start(t testing.TB, base string, port int, env map[string]string, ready wait.Strategy, command ...string) *Backend {
+	t.Helper()
+	ctx := t.Context()
+	nw, err := network.New(ctx)
+	testcontainers.CleanupNetwork(t, nw)
+	must(t, "Docker is needed for this test", err)
+
+	server, err := testcontainers.Run(ctx, "", testcontainers.WithDockerfile(image(t, base)),
+		testcontainers.WithEnv(env), testcontainers.WithCmd(command...),
+		network.WithNetwork([]string{"backend"}, nw), testcontainers.WithWaitStrategy(ready))
+	testcontainers.CleanupContainer(t, server)
+	must(t, "start "+base, err)
+
+	proxy, err := testcontainers.Run(ctx, proxyImage, testcontainers.WithExposedPorts("8474/tcp", "1000/tcp"),
+		network.WithNetwork([]string{"proxy"}, nw),
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/version").WithPort("8474/tcp")))
+	testcontainers.CleanupContainer(t, proxy)
+	must(t, "start the proxy", err)
+
+	b := &Backend{server: server}
+	b.proxy, err = proxy.PortEndpoint(ctx, "8474/tcp", "http")
+	must(t, "find the proxy", err)
+	b.Addr, err = proxy.PortEndpoint(ctx, "1000/tcp", "")
+	must(t, "find the proxy", err)
+	b.ask(t, http.MethodPost, "/proxies", map[string]any{
+		"name": "backend", "listen": "0.0.0.0:1000", "upstream": "backend:" + strconv.Itoa(port), "enabled": true})
+	return b
+}
+
+// Slow delays every answer by d. Zero ends that.
+func (b *Backend) Slow(t testing.TB, d time.Duration) {
+	t.Helper()
+	b.ask(t, http.MethodPost, "/reset", nil)
+	if d > 0 {
+		b.ask(t, http.MethodPost, "/proxies/backend/toxics", map[string]any{
+			"type": "latency", "stream": "downstream", "attributes": map[string]any{"latency": d.Milliseconds()}})
+	}
+}
+
+// Cut ends all connections and refuses new ones, until Join.
+func (b *Backend) Cut(t testing.TB) {
+	t.Helper()
+	b.ask(t, http.MethodPost, "/proxies/backend", map[string]any{"enabled": false})
+}
+
+// Join lets connections through again.
+func (b *Backend) Join(t testing.TB) {
+	t.Helper()
+	b.ask(t, http.MethodPost, "/proxies/backend", map[string]any{"enabled": true})
+}
+
+// Freeze stops the server without closing anything: connections stay open and
+// nobody answers. Thaw lets it go on where it was.
+func (b *Backend) Freeze(t testing.TB) {
+	t.Helper()
+	c := docker(t)
+	defer c.Close()
+	_, err := c.ContainerPause(t.Context(), b.server.GetContainerID(), client.ContainerPauseOptions{})
+	must(t, "freeze", err)
+}
+
+// Thaw ends Freeze.
+func (b *Backend) Thaw(t testing.TB) {
+	t.Helper()
+	c := docker(t)
+	defer c.Close()
+	_, err := c.ContainerUnpause(t.Context(), b.server.GetContainerID(), client.ContainerUnpauseOptions{})
+	must(t, "thaw", err)
+}
+
+// ShiftClock sets the clock of the server to d from the real time. It may go
+// back.
+func (b *Backend) ShiftClock(t testing.TB, d time.Duration) {
+	t.Helper()
+	must(t, "shift the clock", b.server.CopyToContainer(t.Context(), fmt.Appendf(nil, "%+f\n", d.Seconds()), "/clock", 0o644))
+}
+
+// RedisCluster starts three primaries, each with one replica, and returns
+// their addresses.
+func RedisCluster(t testing.TB) []string {
+	t.Helper()
+	// The bus between the nodes has no TLS here. Its ports are not published, and
+	// the container lives as long as the test. Never do this in a deployment.
+	//
+	// Clients follow the addresses that the nodes tell them. So each node has
+	// the same port inside and outside.
+	var ports, addrs []string
+	var held []net.Listener
+	bindings := dockernet.PortMap{}
+	for range 6 {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		must(t, "find a free port", err)
+		held = append(held, l) // until all six are found, so that they differ
+		port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+		addrs, ports = append(addrs, l.Addr().String()), append(ports, port)
+		bindings[dockernet.MustParsePort(port+"/tcp")] = []dockernet.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: port}}
+	}
+	script := `
+i=0
+for p in ` + strings.Join(ports, " ") + `; do
+  mkdir -p /tmp/$p && cd /tmp/$p
+  redis-server --port $p --cluster-enabled yes --cluster-port $((7000 + i)) --cluster-announce-ip 127.0.0.1 \
+    --cluster-bus-port-protected-mode no --cluster-node-timeout 2000 --maxmemory-policy noeviction --save "" --protected-mode no &
+  i=$((i + 1))
+done
+for p in ` + strings.Join(ports, " ") + `; do until redis-cli -p $p ping; do sleep 0.1; done; done
+redis-cli --cluster create ` + strings.Join(addrs, " ") + ` --cluster-replicas 1 --cluster-yes
+for p in ` + strings.Join(ports, " ") + `; do until redis-cli -p $p cluster info | grep -q cluster_state:ok; do sleep 0.1; done; done
+echo all nodes agree
+wait`
+	for _, l := range held {
+		l.Close()
+	}
+	c, err := testcontainers.Run(t.Context(), redisImage, testcontainers.WithExposedPorts(ports...),
+		testcontainers.WithHostConfigModifier(func(c *container.HostConfig) { c.PortBindings = bindings }),
+		testcontainers.WithCmd("bash", "-c", script), testcontainers.WithWaitStrategy(wait.ForLog("all nodes agree")))
+	testcontainers.CleanupContainer(t, c)
+	must(t, "start the cluster", err)
+	return addrs
+}
+
+func image(t testing.TB, base string) testcontainers.FromDockerfile {
+	t.Helper()
+	var archive bytes.Buffer
+	w := tar.NewWriter(&archive)
+	must(t, "pack the Dockerfile", w.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o644, Size: int64(len(dockerfile))}))
+	_, err := w.Write(dockerfile)
+	must(t, "pack the Dockerfile", err)
+	must(t, "pack the Dockerfile", w.Close())
+	name, tag, _ := strings.Cut(base, ":")
+	return testcontainers.FromDockerfile{ContextArchive: bytes.NewReader(archive.Bytes()), Repo: "aegis-test-" + name, Tag: tag,
+		BuildArgs: map[string]*string{"BASE": &base}, KeepImage: true, BuildLogWriter: buildLog()}
+}
+
+func buildLog() io.Writer {
+	if os.Getenv("AEGIS_BUILD_LOG") != "" {
+		return os.Stderr
+	}
+	return io.Discard
+}
+
+func docker(t testing.TB) *testcontainers.DockerClient {
+	t.Helper()
+	c, err := testcontainers.NewDockerClientWithOpts(t.Context())
+	must(t, "reach Docker", err)
+	return c
+}
+
+// ask talks to the proxy's own API.
+func (b *Backend) ask(t testing.TB, method, path string, body any) {
+	t.Helper()
+	text, err := json.Marshal(body)
+	must(t, "proxy", err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, b.proxy+path, bytes.NewReader(text))
+	must(t, "proxy", err)
+	resp, err := http.DefaultClient.Do(req)
+	must(t, "proxy", err)
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		answer, _ := io.ReadAll(resp.Body)
+		t.Fatalf("proxy: %s %s: %s %s", method, path, resp.Status, answer)
+	}
+}
+
+func must(t testing.TB, what string, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+}

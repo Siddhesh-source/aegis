@@ -82,3 +82,19 @@ Approves D-003 to D-012 and every target in [`bench/targets.json`](../bench/targ
 
 **Cost:** v1 may ship with the words "several regions were tested in simulation only". The specification (§8.5) allows that test, but not a claim of real regional readiness.
 **Before anything is created on AWS:** the owner confirms the account's plan, and a budget alarm exists.
+
+### D-015 · Dependencies for tests with real backends
+2026-12-25 · Approved with T1
+| Module | For | Instead of |
+|---|---|---|
+| `testcontainers-go` | Real servers in tests. The specification names it | Calling the `docker` command and cleaning up ourselves |
+| `go-redis` | Redis and its cluster. The official client | Our own protocol code |
+| `pgx` | PostgreSQL. Widely used and maintained | `lib/pq`, which recommends pgx |
+
+The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shopify/toxiproxy), run as a container and used over its HTTP interface, so it adds no module.
+
+### D-016 · Our own load rig
+2026-12-25 · Approved with T1
+**Options:** k6; our own.
+**Choice:** our own, about 200 lines. It checks every admission against the bound during the run, which k6 cannot do without an extension. k6 stays useful as a second opinion.
+**Cost:** we must prove the rig itself: B01, and the test with a server that stops.

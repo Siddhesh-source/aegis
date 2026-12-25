@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,13 +100,7 @@ func TestEvidenceIsEnforced(t *testing.T) {
 			}
 			root := t.TempDir()
 			for name, text := range files {
-				path := filepath.Join(root, name)
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				write(t, root, name, text)
 			}
 			problems, err := checkRepository(root)
 			if err != nil {
@@ -116,5 +111,66 @@ func TestEvidenceIsEnforced(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestRegressionsBlock(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	save := func(id, machine, runs string) {
+		t.Helper()
+		write(t, root, "bench/results/"+id+".json", `{"machine":"`+machine+`","runs":[`+runs+`]}`)
+	}
+	write(t, root, "bench/targets.json", good()["bench/targets.json"])
+	save("B01", "m", "2000,2000,2000")
+	save("B02", "m", "0,0,0")
+	git("init", "-q")
+	git("add", ".")
+	git("commit", "-q", "-m", "accepted")
+
+	for name, c := range map[string]struct{ id, machine, runs, want string }{
+		"a little worse":  {"B01", "m", "1801,1801,1801", ""},
+		"much worse":      {"B01", "m", "1799,1799,1799", "10% worse"},
+		"better":          {"B01", "m", "9000,9000,9000", ""},
+		"another machine": {"B01", "other", "1000,1000,1000", ""},
+		"a new violation": {"B02", "m", "0,1,0", "10% worse"},
+	} {
+		save("B01", "m", "2000,2000,2000")
+		save("B02", "m", "0,0,0")
+		save(c.id, c.machine, c.runs)
+		problems, err := checkRegressions(root, "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(problems, "\n"); (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+	save("B02", "m", "0,0,0")
+	if err := os.Remove(filepath.Join(root, "bench", "results", "B01.json")); err != nil {
+		t.Fatal(err)
+	}
+	if problems, err := checkRegressions(root, "HEAD"); err != nil || len(problems) != 1 {
+		t.Errorf("a removed result: %q, %v", problems, err)
+	}
+	if _, err := checkRegressions(root, "nothing"); err == nil {
+		t.Error("an unknown commit was accepted")
+	}
+}
+
+func write(t *testing.T, root, name, text string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
