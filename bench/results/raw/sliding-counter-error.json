@@ -1,0 +1,60 @@
+{
+  "limit": "100 in a minute, 2000 minutes",
+  "seed": 1,
+  "traffic": {
+    "bursts": {
+      "requests": 173697,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 2949,
+      "wrong_percent": 1.6977840722637696,
+      "admitted": 89443,
+      "admitted_by_an_exact_log": 90112,
+      "most_admitted_in_any_minute": 100
+    },
+    "even, 100% of the limit": {
+      "requests": 200053,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 14618,
+      "wrong_percent": 7.307063628138543,
+      "admitted": 182499,
+      "admitted_by_an_exact_log": 184894,
+      "most_admitted_in_any_minute": 100
+    },
+    "even, 1000% of the limit": {
+      "requests": 2001477,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 237966,
+      "wrong_percent": 11.889519589782946,
+      "admitted": 194000,
+      "admitted_by_an_exact_log": 199800,
+      "most_admitted_in_any_minute": 100
+    },
+    "even, 200% of the limit": {
+      "requests": 400502,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 190356,
+      "wrong_percent": 47.52935066491553,
+      "admitted": 193519,
+      "admitted_by_an_exact_log": 198064,
+      "most_admitted_in_any_minute": 100
+    },
+    "even, 90% of the limit": {
+      "requests": 180162,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 5318,
+      "wrong_percent": 2.951787835392591,
+      "admitted": 173743,
+      "admitted_by_an_exact_log": 175073,
+      "most_admitted_in_any_minute": 100
+    },
+    "hostile": {
+      "requests": 1401000,
+      "wrongly_allowed": 0,
+      "wrongly_refused": 38000,
+      "wrong_percent": 2.712348322626695,
+      "admitted": 101000,
+      "admitted_by_an_exact_log": 101000,
+      "most_admitted_in_any_minute": 100
+    }
+  }
+}
