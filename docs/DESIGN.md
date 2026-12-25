@@ -66,7 +66,7 @@ A policy names descriptors, an algorithm with its numbers, a profile, an account
 | Question | Answer |
 |---|---|
 | Several policies match | All apply. One refusal refuses |
-| Two rules of one policy match | An exact value beats "any value"; more descriptors beat fewer. A tie is a validation error |
+| Two rules of one policy match | A rule for a credential beats others, then more exact values, then more descriptors. A tie is a validation error |
 | A descriptor is missing | The policy does not apply, unless it says `required`; then the request is invalid |
 | No policy matches | Allowed, with reason `NO_POLICY`. A namespace can choose to refuse |
 | Exemption | A named policy rule bound to a caller's credential, and audited. Never a header |
