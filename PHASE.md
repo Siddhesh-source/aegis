@@ -29,7 +29,7 @@ For every ticket, beside its own criteria:
 
 ## T1: Foundations
 
-Status: **In progress** · Needs: none · Issue: [#1](https://github.com/Siddhesh-source/aegis/issues/1)
+Status: **Done** · Needs: none · Issue: [#1](https://github.com/Siddhesh-source/aegis/issues/1)
 
 The tools that later tickets are judged by. They come first, so that no one tunes a test to fit the code.
 
@@ -44,10 +44,10 @@ The tools that later tickets are judged by. They come first, so that no one tune
 
 **Acceptance criteria**
 
-- [ ] The bound checker finds a planted excess of one request, and passes a run that is exactly at the bound.
-- [ ] The rig shows the delay of a server that stops for one second. A rig that waits for answers would hide it.
-- [ ] CI fails when Docker is missing. It does not skip.
-- [ ] A ticket marked Done without evidence fails CI. Shown by a test.
+- [x] The bound checker finds a planted excess of one request, and passes a run that is exactly at the bound ([test](internal/bound/bound_test.go)).
+- [x] The rig shows the delay of a server that stops for one second. A rig that waits for answers would hide it ([test](internal/load/load_test.go)).
+- [x] CI fails when Docker is missing. It does not skip ([test](internal/testenv/testenv_test.go)).
+- [x] A ticket marked Done without evidence fails CI. Shown by a [test](cmd/repocheck/repocheck_test.go).
 - [x] The threat model and contracts have been read and approved by the owner (D-013).
 
 **Benchmarks**
