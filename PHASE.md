@@ -75,7 +75,7 @@ Six algorithms, each exact or honest about its error.
 
 - [ ] Script and model agree on 1,000,000 random steps for each algorithm, with weights, rollbacks and changed numbers.
 - [ ] 1,000 concurrent requests on a fresh limit of 100 admit exactly 100, 100 times in a row.
-- [ ] The error of the sliding window counter is measured for even, bursty and hostile traffic, and its worst case is reproduced.
+- [ ] The error of the sliding window counter is measured for even, bursty and hostile traffic, and hostile traffic gets no more than the limit into any window (D-020).
 - [ ] State is gone after its expiry, and never before it equals an empty state.
 - [ ] Largest and smallest allowed numbers are tested. One step beyond them is refused.
 - [ ] Each safety rule in a script has a guard.

@@ -24,7 +24,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | Situation | Bound |
 |---|---|
 | Healthy, exact algorithm | 0 |
-| Healthy, sliding window counter | [`ALGORITHMS.md`](ALGORITHMS.md) §4 |
+| Healthy, sliding window counter | 0. It may refuse up to 1/32 of a window too long ([`ALGORITHMS.md`](ALGORITHMS.md) §4) |
 | Redis failover | What was admitted in the lost moments, for each key. Measured in T3 |
 | Redis lost everything | One fresh limit for each key |
 | Local fallback | Sum of the shares given to the nodes and SDKs |
