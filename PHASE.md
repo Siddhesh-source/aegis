@@ -1,0 +1,360 @@
+# Phases
+
+v1 in ten tickets, in order. The [specification](docs/DISTRIBUTED_RATE_LIMITER_V1.md) says what; this file says when it is finished. Each ticket is a GitHub issue.
+
+**All ten make v1.** A finished ticket is a checkpoint, not a release.
+
+## Definition of done
+
+For every ticket, beside its own criteria:
+
+1. Every criterion has a test, and that test fails when the behaviour is broken.
+2. Every row of the ticket in [`TRACEABILITY.md`](docs/TRACEABILITY.md) is Proven, with a link to its evidence.
+3. Every benchmark of the ticket has a result that meets its target ([`bench/targets.json`](bench/targets.json)).
+4. No earlier target has become more than 10% worse.
+5. Documents describe what was built, and new decisions are recorded.
+6. CI is green on `main`.
+
+`repocheck` refuses `Status: Done` when 2 or 3 is not met. **A missed target keeps the ticket open.** The ways out are a better implementation, or a new target in [`DECISIONS.md`](docs/DECISIONS.md) that the owner approves with the evidence.
+
+## Needed from the owner
+
+| For | What |
+|---|---|
+| T1 | Docker on the development machine; approval of the documents |
+| T4 onwards | A quiet, declared machine for accepted benchmark results |
+| T7 | Accounts for Maven Central, PyPI and npm |
+| T9 | Two real regions, before claiming a regional deployment. Costs money |
+| T10 | Somebody independent for the security review |
+
+## T1: Foundations
+
+Status: **In progress** · Needs: none
+
+The tools that later tickets are judged by. They come first, so that no one tunes a test to fit the code.
+
+**Work**
+
+- Repository, rules, CI, traceability and the first node: starts, reports health, stops cleanly.
+- Bound checker: reads admissions with times, finds any stretch above a bound.
+- Load rig with a constant arrival rate, a report format and the bound checker built in.
+- Containers for Redis, Redis Cluster and PostgreSQL in tests, on a laptop and in CI.
+- Chaos tools: slow down, cut off, freeze, shift the clock.
+- `cmd/guards`: removes a named safety rule and expects a named test to fail.
+
+**Acceptance criteria**
+
+- [ ] The bound checker finds a planted excess of one request, and passes a run that is exactly at the bound.
+- [ ] The rig shows the delay of a server that stops for one second. A rig that waits for answers would hide it.
+- [ ] CI fails when Docker is missing. It does not skip.
+- [ ] A ticket marked Done without evidence fails CI. Shown by a test.
+- [ ] The threat model and contracts have been read and approved by the owner.
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B01 | `load_rig_rps` | ≥ 30,000 decisions/s | Rig against an empty server, constant arrival rate, achieved = offered |
+
+**Success:** Every later ticket can prove its claims with tools that were shown to catch mistakes.
+
+## T2: Algorithms on Redis
+
+Status: **Planned** · Needs: T1
+
+Six algorithms, each exact or honest about its error.
+
+**Work**
+
+- A Go model for each algorithm.
+- One bounded Redis script for each, called by hash and sent again after `NOSCRIPT`.
+- Limits of numbers, clock rollback, expiry, weights and retry times.
+- Behaviour when the numbers of a policy change.
+
+**Acceptance criteria**
+
+- [ ] Script and model agree on 1,000,000 random steps for each algorithm, with weights, rollbacks and changed numbers.
+- [ ] 1,000 concurrent requests on a fresh limit of 100 admit exactly 100, 100 times in a row.
+- [ ] The error of the sliding window counter is measured for even, bursty and hostile traffic, and its worst case is reproduced.
+- [ ] State is gone after its expiry, and never before it equals an empty state.
+- [ ] Largest and smallest allowed numbers are tested. One step beyond them is refused.
+- [ ] Each safety rule in a script has a guard.
+- [ ] Scenarios A01, A13 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B02 | `model_mismatches` | ≤ 0 count | 1,000,000 random steps for each algorithm, script against model |
+| B03 | `bytes_per_active_key` | ≤ 200 bytes | GCRA, 1,000,000 active keys, Redis memory with key and expiry |
+
+**Success:** Someone can read `ALGORITHMS.md`, pick an algorithm, and find its bound confirmed by a test.
+
+## T3: Policies, backends and correctness
+
+Status: **Planned** · Needs: T2
+
+Many limits, one decision, and a clear word on what survives a failure.
+
+**Work**
+
+- Descriptors, precedence, composite keys, exemptions, canonical addresses.
+- Several limits in one decision, atomic or compensated.
+- Storage contract with capabilities. PostgreSQL as strict backend with a synchronous standby.
+- Redis alone, with failover, and as a cluster.
+- Request IDs.
+
+**Acceptance criteria**
+
+- [ ] Four limits together: a refusal by one leaves the other three unchanged.
+- [ ] Random orders of counting, waiting and giving back never exceed a bound. The simple, wrong refund fails the same test.
+- [ ] Every impossible combination in `CONSISTENCY.md` is refused on saving, with its reason.
+- [ ] A timeout after counting, repeated with the same ID, counts once. The same ID with another cost is an error.
+- [ ] Redis failover under load, 20 times: lost quota is measured and published.
+- [ ] PostgreSQL failover under load, 20 times: no acknowledged decision is lost, and none is made without the primary.
+- [ ] Fuzzing finds no two different descriptor sets with one key.
+- [ ] Scenarios A03, A04, A06 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B04 | `round_trips_per_decision` | ≤ 1 count | Four limits in one partition, warm script cache |
+| B05 | `strict_throughput` | ≥ 1,000 decisions/s | PostgreSQL with synchronous standby, 10,000 keys, even traffic |
+
+**Success:** Every row of the tables in `CONSISTENCY.md` §1 to §4 has a test.
+
+## T4: Decision service
+
+Status: **Planned** · Needs: T3
+
+The first version that another service can call.
+
+**Work**
+
+- REST and gRPC from one core, with OpenAPI and protobuf as contracts.
+- Batches.
+- TLS, mTLS, credentials with rotation, namespaces.
+- Metrics, traces, JSON logs, health checks, shutdown.
+
+**Acceptance criteria**
+
+- [ ] One set of contract cases passes over REST and gRPC, for every reason and error.
+- [ ] Three nodes share one limit, and a fourth added under load changes nothing.
+- [ ] A credential of one namespace cannot read, use or guess anything of another. Tested for every operation.
+- [ ] A credential is replaced under load without one failed request.
+- [ ] Restarting a node under load loses no request that it accepted.
+- [ ] A test searches logs, metrics and traces for descriptor values and secrets, and finds none.
+- [ ] Fuzzing of both interfaces causes no crash.
+- [ ] Scenarios A02 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B06 | `node_throughput` | ≥ 10,000 decisions/s | One node, one Redis, 10 minutes, 100,000 keys, Zipf 1.1 |
+| B07 | `decision_p99` | ≤ 5 ms | Same run as B06, at the rate of B06 |
+| B08 | `over_admission_exact` | ≤ 0 count | Bound checker over every run of B06 and B09 |
+| B09 | `scaling_efficiency` | ≥ 0.8 ratio | Three nodes against one, backend not saturated |
+
+**Success:** 10,000 decisions a second on one node, P99 below 5 ms, and not one admission too many.
+
+## T5: Resilience
+
+Status: **Planned** · Needs: T4
+
+Aegis breaks, and its callers do not.
+
+**Work**
+
+- Failure modes for each policy.
+- Deadlines, breaker, bounded pools and queues, shedding.
+- Share of a node for each namespace.
+- Budget of new keys, and memory limits.
+
+**Acceptance criteria**
+
+- [ ] Redis is stopped, frozen, slowed and cut off under load. Every answer comes in time, follows the failure mode and says `degraded`.
+- [ ] A strict policy never decides alone.
+- [ ] Nodes do not return to Redis at the same moment after an outage.
+- [ ] At 10 times the load, memory and goroutines stay bounded, and service returns to normal by itself.
+- [ ] 5,000,000 new keys from one namespace: memory stays bounded, existing limits hold, other namespaces notice nothing.
+- [ ] A used-up quota and a broken backend never share a reason.
+- [ ] Scenarios A05, A09, A10 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B10 | `backend_loss_worst_ms` | ≤ 50 ms | Slowest answer while Redis hangs, at half of B06 |
+| B11 | `overload_goodput` | ≥ 0.9 ratio | Decisions within deadline at 10 times the rated load, against rated load |
+| B12 | `recovery_seconds` | ≤ 10 s | Redis returns; time until no decision is degraded |
+
+**Success:** The owner can stop any single part during load and predict from the documents what callers see.
+
+## T6: Control plane
+
+Status: **Planned** · Needs: T5
+
+Limits change safely, and mistakes can be undone.
+
+**Work**
+
+- Versions in PostgreSQL, roles, audit.
+- Snapshots: checked, saved, swapped at once.
+- Shadow, canary, rollback, simulation.
+- `aegisctl`.
+
+**Acceptance criteria**
+
+- [ ] 100 changes under load: no request sees a mixed version.
+- [ ] Two people change the same version; one gets a conflict.
+- [ ] PostgreSQL is away: decisions go on, also after a node restarts.
+- [ ] A corrupt or invalid snapshot never replaces a good one.
+- [ ] Shadow refuses nothing and does not touch enforced counters.
+- [ ] A canary keeps the same callers while it grows. Its share is within one point over 100,000 keys.
+- [ ] Every role is tested against every operation. Every change is in the audit log, which the program cannot edit.
+- [ ] Scenarios A07, A16 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B13 | `policy_convergence_p99` | ≤ 5 s | 100 changes under load, last of five nodes |
+
+**Success:** A bad limit reaches 1% of callers, is noticed, and is rolled back in seconds.
+
+## T7: SDKs, middleware and Envoy
+
+Status: **Planned** · Needs: T6
+
+Four languages and a gateway, one behaviour.
+
+**Work**
+
+- SDKs for Go, Java, Python, TypeScript.
+- Go middleware for HTTP and gRPC.
+- Envoy's rate limit protocol.
+- Examples against a running service.
+
+**Acceptance criteria**
+
+- [ ] The same contract cases pass in all four languages against a real node.
+- [ ] Each SDK is installed from its built package in an empty project.
+- [ ] Each SDK survives the loss of all nodes with each failure mode.
+- [ ] A real Envoy enforces a limit through Aegis, with weights and nested descriptors.
+- [ ] A forged `X-Forwarded-For` changes nothing.
+- [ ] `429` carries `Retry-After` and is never cacheable.
+- [ ] Unsupported fields of Envoy are listed, and refused or ignored as documented.
+- [ ] Scenarios A18 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B14 | `sdk_overhead_p99` | ≤ 1 ms | Go SDK against raw gRPC, same run |
+| B15 | `batch_speedup` | ≥ 5 ratio | 100 decisions in one batch against 100 calls in a row |
+
+**Success:** A developer who has never seen Aegis protects an endpoint in 15 minutes with the guide. Tried with one person for each language.
+
+## T8: Hot keys, leases and work in progress
+
+Status: **Planned** · Needs: T7
+
+Less traffic to the backend, with a bound that is still known.
+
+**Work**
+
+- Detection of hot keys, refusal cache, hybrid limits.
+- Quota leases: fencing, renewal, return, recovery.
+- Leases for work in progress.
+
+**Acceptance criteria**
+
+- [ ] Nodes are killed, frozen and cut off while they hold budgets. The stated bound holds.
+- [ ] A node that wakes after its lease can neither spend, renew nor return it.
+- [ ] Budgets follow demand: a quiet node does not keep what a busy one needs.
+- [ ] Holders crash; their places return after the lease, and there are never too many.
+- [ ] The refusal cache never admits, and its longest needless refusal is measured.
+- [ ] Exact, cached and leased modes are compared in speed, backend load, accuracy and waste.
+- [ ] Scenarios A08 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B16 | `refused_hot_key_backend_savings` | ≥ 0.95 ratio | One refused key sends 90% of traffic; backend calls avoided for it |
+| B17 | `leased_backend_calls` | ≤ 0.05 calls/decision | One allowed hot key with leases |
+| B18 | `lease_bound_violations` | ≤ 0 count | Bound checker while nodes are killed and frozen |
+
+**Success:** One hot key no longer decides how much the whole service can handle.
+
+## T9: Regions, adaptive limits and fairness
+
+Status: **Planned** · Needs: T8
+
+Limits across regions and among tenants that compete.
+
+**Work**
+
+- Regional budgets and the strict profile across regions.
+- Adaptive limits.
+- Priorities and weighted fair shares.
+
+**Acceptance criteria**
+
+- [ ] Two regions are separated and joined again 50 times. The total stays within its bound, and no budget is used twice.
+- [ ] A region is lost; its budget moves after the lease, within the stated time.
+- [ ] The coordinator fails over without granting twice.
+- [ ] Load swings around the threshold: the limit settles, changes at most once per pause, and never passes its ceiling.
+- [ ] Old or forged signals lead to the safe default.
+- [ ] The reserve of a high class survives a flood of the low one, and the low one gets its minimum.
+- [ ] A simulated second region is called simulated in every report.
+- [ ] Scenarios A12, A14, A15 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B19 | `regional_p99` | ≤ 5 ms | Two regions with 100 ms between them, regional profile |
+| B20 | `strict_region_over_admission` | ≤ 0 count | Strict profile while regions are cut off and rejoin |
+| B21 | `fairness_index` | ≥ 0.95 ratio | Jain's index over weighted shares, one tenant at 10 times its share |
+| B22 | `adaptive_goodput_gain` | ≥ 1.1 ratio | Against the best fixed limit, downstream capacity falling by half and back |
+
+**Success:** The cost of each choice, in delay, quota used and excess, is a table of measured numbers.
+
+## T10: Deployment, operations and release
+
+Status: **Planned** · Needs: T9
+
+v1.0.0, or a list of what is missing.
+
+**Work**
+
+- Images, Kubernetes, Helm, Compose.
+- Signed releases with SBOM and provenance.
+- Dashboards, alarms, runbooks.
+- Backup and restore.
+- Guides and samples.
+- Soak, final report, audit.
+
+**Acceptance criteria**
+
+- [ ] Install, upgrade, roll back, scale and lose a machine on Kubernetes, all under load.
+- [ ] A 24-hour soak passes with the release candidate itself.
+- [ ] Every alarm is triggered on purpose and arrives.
+- [ ] Policies are restored on an empty system. Strict quotas come back closed, not refilled.
+- [ ] Signature, SBOM and provenance are checked from another machine.
+- [ ] Every row in `TRACEABILITY.md` is Proven, and every target has a passing result.
+- [ ] An independent person has reviewed security, or the release says plainly that nobody has.
+- [ ] Scenarios A11, A17, A19 pass ([`PROOF.md`](docs/PROOF.md) §2).
+
+**Benchmarks**
+
+| ID | Measure | Target | Workload |
+|---|---|---|---|
+| B23 | `availability` | ≥ 0.9999 ratio | Correct decisions within 50 ms over the 24-hour soak |
+| B24 | `soak_memory_growth` | ≤ 0.05 ratio | Memory of a node, hour 24 against hour 1 |
+| B25 | `policy_restore_minutes` | ≤ 30 min | From lost policy store to serving restored policies |
+
+**Success:** Every box in the release gate (specification §17) is ticked with evidence.
