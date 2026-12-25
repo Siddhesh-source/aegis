@@ -29,7 +29,8 @@ If `CLAUDE.local.md` exists, it describes this machine.
 | Command | Does |
 |---|---|
 | `make verify` | Everything CI requires, except the scans |
-| `make test` | Tests with the race detector |
+| `make test` | Tests with the race detector. Needs Docker |
+| `make guards` | Takes away each safety rule and expects a test to fail |
 | `make check` | Documents, requirements, targets and results |
 | `make run` | One node on `:8080` |
 

@@ -27,7 +27,7 @@ jobs:
           go-version-file: go.mod
       - name: Documents, requirements, targets and results
         run: go run ./cmd/repocheck
-      - name: Commit messages
+      - name: Commit messages and regressions
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -36,6 +36,7 @@ jobs:
           # The first push to a branch has nothing before it.
           git cat-file -e "$BASE^{commit}" 2>/dev/null || range="$HEAD"
           go run ./cmd/repocheck commits "$range"
+          [ "$range" = "$HEAD" ] || go run ./cmd/repocheck regressions "$BASE"
       - name: Pull request title and text
         if: github.event_name == 'pull_request'
         env:
@@ -58,6 +59,19 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+
+  guards:
+    name: Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go run ./cmd/guards
 
   lint:
     name: Lint

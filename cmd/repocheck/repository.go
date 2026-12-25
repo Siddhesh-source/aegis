@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -197,15 +198,64 @@ func checkResult(root string, t target) (met bool, problem string) {
 	if len(r.Runs) < 3 {
 		return false, "result needs at least three runs"
 	}
-	runs := slices.Sorted(slices.Values(r.Runs))
-	value := (runs[(len(runs)-1)/2] + runs[len(runs)/2]) / 2
-	if t.Kind == "max" && t.Value == 0 {
-		value = math.Max(math.Abs(runs[0]), math.Abs(runs[len(runs)-1])) // one violation is too many
-	}
 	if t.Kind == "min" {
-		return value >= t.Value, ""
+		return t.of(r) >= t.Value, ""
 	}
-	return value <= t.Value, ""
+	return t.of(r) <= t.Value, ""
+}
+
+// of is the number that counts: the median of the runs, or the worst where
+// one violation is too many.
+func (t target) of(r result) float64 {
+	runs := slices.Sorted(slices.Values(r.Runs))
+	if t.Kind == "max" && t.Value == 0 {
+		return math.Max(math.Abs(runs[0]), math.Abs(runs[len(runs)-1]))
+	}
+	return (runs[(len(runs)-1)/2] + runs[len(runs)/2]) / 2
+}
+
+// worse says why the new result may not replace the old one. Results from
+// different machines or topologies cannot be compared.
+func (t target) worse(old, now result) string {
+	if old.Machine != now.Machine || old.Topology != now.Topology || len(old.Runs) == 0 || len(now.Runs) == 0 {
+		return ""
+	}
+	before, after := t.of(old), t.of(now)
+	if t.Kind == "min" && after < before*0.9 || t.Kind == "max" && after > before*1.1 {
+		return fmt.Sprintf("%s: %v is more than 10%% worse than the accepted %v", t.ID, after, before)
+	}
+	return ""
+}
+
+// checkRegressions compares the results with those of an older commit.
+func checkRegressions(root, base string) ([]string, error) {
+	targets, err := readTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := exec.Command("git", "-C", root, "cat-file", "-e", base+"^{commit}").Run(); err != nil {
+		return nil, fmt.Errorf("no commit %s: %w", base, err)
+	}
+	var problems []string
+	for _, t := range targets {
+		path := "bench/results/" + t.ID + ".json"
+		text, err := exec.Command("git", "-C", root, "show", base+":"+path).Output()
+		if err != nil {
+			continue // it had no result
+		}
+		var old, now result
+		if err := json.Unmarshal(text, &old); err != nil {
+			return nil, fmt.Errorf("%s in %s: %w", path, base, err)
+		}
+		if err := readJSON(filepath.Join(root, filepath.FromSlash(path)), &now); err != nil {
+			problems = append(problems, t.ID+": the accepted result is gone: "+err.Error())
+			continue
+		}
+		if p := t.worse(old, now); p != "" {
+			problems = append(problems, p)
+		}
+	}
+	return problems, nil
 }
 
 func checkLinks(root string, report func(string, ...any)) error {

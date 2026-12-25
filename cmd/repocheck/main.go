@@ -5,6 +5,7 @@
 //	repocheck                   documents, requirements, targets and results
 //	repocheck commits <range>   messages of the commits in a Git range
 //	repocheck message           one message, from standard input
+//	repocheck regressions <commit>  results against those of an older commit
 package main
 
 import (
@@ -36,6 +37,8 @@ func run(args []string, in io.Reader) ([]string, error) {
 	case len(args) == 1 && args[0] == "message":
 		text, err := io.ReadAll(in)
 		return checkMessage(string(text)), err
+	case len(args) == 2 && args[0] == "regressions":
+		return checkRegressions(".", args[1])
 	case len(args) == 2 && args[0] == "commits":
 		out, err := exec.Command("git", "log", "--no-merges", "-z", "--format=%h%n%B", args[1], "--").Output()
 		if err != nil {
@@ -50,5 +53,5 @@ func run(args []string, in io.Reader) ([]string, error) {
 		}
 		return problems, nil
 	}
-	return nil, fmt.Errorf("usage: repocheck [commits <range> | message]")
+	return nil, fmt.Errorf("usage: repocheck [commits <range> | message | regressions <commit>]")
 }

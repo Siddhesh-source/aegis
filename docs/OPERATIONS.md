@@ -15,6 +15,8 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 
 **On AWS, everything stays within the free tier** ([D-014](DECISIONS.md)): a hosted demo is the `dev` profile on one small server. The other profiles run locally, with Kubernetes in kind.
 
+**Redis Cluster needs TLS between its nodes** (`tls-cluster yes`). Redis 8.12 refuses to start a cluster without it, unless its protection is turned off. Only our tests turn it off.
+
 ## 2. Service targets
 
 | Target | Counts as good | Period |
