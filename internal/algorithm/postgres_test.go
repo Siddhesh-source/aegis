@@ -55,4 +55,33 @@ func TestOnPostgres(t *testing.T) {
 			return replay.Together(t.Context(), b, "together", 20_000, seed)
 		})
 	})
+
+	// The clock was far ahead, and a state from then is still there.
+	t.Run("GivingBackLongBefore", func(t *testing.T) {
+		const now, ahead = 1e15, 1e15 + 1e12
+		for _, kind := range algorithm.Kinds {
+			l := algorithm.Limit{Kind: kind, Count: 1, Period: 1000}
+			if kind == algorithm.TokenBucket || kind == algorithm.LeakyBucket || kind == algorithm.GCRA {
+				l.Burst = 1
+			}
+			r := one("ahead"+string(kind), l, 1)
+			r.Record, r.Asks = "record"+string(kind), "x"
+			var b pgx.Batch
+			var reply []int64
+			algorithm.Queue(&b, r, []int64{now}, now).QueryRow(func(row pgx.Row) error { return row.Scan(&reply) })
+			algorithm.Queue(&b, one("ahead"+string(kind), l, 1), []int64{ahead}, ahead)
+			if err := db.SendBatch(t.Context(), &b).Close(); err != nil {
+				t.Fatalf("%s: %v", kind, err)
+			}
+			a, err := r.Parse(reply)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var back pgx.Batch
+			algorithm.QueueBack(&back, r, a, now+1)
+			if err := db.SendBatch(t.Context(), &back).Close(); err != nil {
+				t.Errorf("%s: %v", kind, err)
+			}
+		}
+	})
 }

@@ -124,6 +124,8 @@ var guards = []guard{
 		"WHERE s.key = k FOR UPDATE", "WHERE s.key = k", "TestStrict", "./internal/storage"},
 	{"PostgreSQL locks in one order", "internal/algorithm/postgres.sql",
 		`SELECT DISTINCT u COLLATE "C" FROM unnest(keys) u ORDER BY 1`, "SELECT u FROM unnest(keys) u", "TestStrict", "./internal/storage"},
+	{"slots far apart do not overflow", "internal/algorithm/postgres.sql",
+		"  i bigint; --", "  i int; --", "TestOnPostgres/GivingBackLongBefore", ""},
 	{"a strict backend needs a standby", "internal/algorithm/postgres.sql",
 		"current_setting('synchronous_standby_names') = ''", "false", "TestPostgresWithoutStandbyIsRefused", "./internal/storage"},
 	{"a commit that no standby confirmed is no answer", "internal/storage/postgres.go",

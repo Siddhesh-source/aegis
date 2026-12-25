@@ -185,7 +185,8 @@ END $$;
 CREATE OR REPLACE FUNCTION aegis.give_1(kind text, n bigint[], a bigint[], cost bigint, at bigint, now bigint) RETURNS bigint[]
 LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
-  back bigint; passed bigint; i int; first int;
+  back bigint; passed bigint; first int;
+  i bigint; -- slots lie far apart after the clock has moved
 BEGIN
   IF cardinality(n) = 0 THEN RETURN NULL; END IF;
   CASE kind
