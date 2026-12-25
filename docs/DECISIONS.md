@@ -123,3 +123,4 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 **Choice:** 32 slots, each counted in full. The same traffic now gets 101,000 through, and never more than 100 in a minute.
 **Price:** state of at most 33 counts instead of 2, and up to 1/32 of a window more patience. Even traffic at the limit got 1.3% less through than with an exact log.
 **Changes the ticket:** T2 asked to reproduce the worst case of the estimate. It now asks that hostile traffic gains nothing, which is stricter.
+**Found on the way:** the first version of the slots remembered only the newest slot, not the latest moment. After a clock went back within one slot, a dropped slot was missing, and 20 requests got into a window of 17. A random test in CI found it (seed 18012539239843498032). The state now holds the exact time, a fixed test covers the case, and the random test runs ten times as many cases.

@@ -12,7 +12,7 @@ type Model struct {
 	expires int64 // when Redis would forget the state
 	used    bool  // there is a state
 
-	time  int64 // buckets: when parts was right. GCRA: the theoretical arrival time
+	time  int64 // buckets, sliding counter: the latest time. GCRA: the theoretical arrival time
 	parts int64 // token bucket: what is left. Leaky bucket: the level
 	unit  int64 // parts of one token
 
@@ -186,10 +186,8 @@ func (m *Model) gcra(l Limit, cost, now int64) Decision {
 // microsecond of the slot, as if everything in it had come that late.
 func (m *Model) slidingCounter(l Limit, cost, real int64) Decision {
 	slot := l.slot()
-	now := real
-	if len(m.log) > 0 {
-		now = max(now, m.log[len(m.log)-1].at-slot+1) // the start of the newest slot
-	}
+	now := max(real, m.time)
+	m.time = now
 	d := m.rolling(l, cost, real, now, floorDiv(now, slot)*slot+slot-1)
 	if n := len(m.log); n > 1 && m.log[n-1].at == m.log[n-2].at {
 		m.log[n-2].cost += m.log[n-1].cost

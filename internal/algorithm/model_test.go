@@ -38,7 +38,7 @@ func TestInvariants(t *testing.T) {
 	for _, kind := range Kinds {
 		r := rand.New(rand.NewPCG(seed, 2))
 		allowed, refused := 0, 0
-		for range 400 {
+		for range 4000 {
 			l := Limit{Kind: kind, Count: 1 + r.Int64N(20)}
 			l.Period = l.Count * (MinPeriod + r.Int64N(5000)) // a whole interval
 			var promise bound.Bound
@@ -202,6 +202,22 @@ func TestSlidingCounterCannotBeGamed(t *testing.T) {
 		if worst := mostInAnyWindow(admitted, l.Period); worst != 100 {
 			t.Errorf("%d in one minute after a burst %dµs before its start, want 100", worst, early)
 		}
+	}
+}
+
+// A slot is dropped, and then the clock goes back to a moment when it would
+// still count, within the same newest slot.
+func TestSlidingCounterRemembersTheLatestMoment(t *testing.T) {
+	l := Limit{Kind: SlidingCounter, Count: 2, Period: 32_000} // slots of 1000
+	var m Model
+	var admitted []bound.Admission
+	for _, at := range []int64{500, 500, 32_999, 32_100} {
+		if d := take(t, &m, l, 1, 1e15+at); d.Allowed {
+			admitted = append(admitted, bound.Admission{At: d.At, Cost: 1})
+		}
+	}
+	if v, found, err := bound.Check(admitted, bound.Rolling{Limit: 2, Window: l.Period}); found || err != nil {
+		t.Errorf("%v %v", v, err)
 	}
 }
 
