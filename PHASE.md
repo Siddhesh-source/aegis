@@ -29,7 +29,7 @@ For every ticket, beside its own criteria:
 
 ## T1: Foundations
 
-Status: **In progress** · Needs: none
+Status: **In progress** · Needs: none · Issue: [#1](https://github.com/Siddhesh-source/aegis/issues/1)
 
 The tools that later tickets are judged by. They come first, so that no one tunes a test to fit the code.
 
@@ -60,7 +60,7 @@ The tools that later tickets are judged by. They come first, so that no one tune
 
 ## T2: Algorithms on Redis
 
-Status: **Planned** · Needs: T1
+Status: **Planned** · Needs: T1 · Issue: [#2](https://github.com/Siddhesh-source/aegis/issues/2)
 
 Six algorithms, each exact or honest about its error.
 
@@ -92,7 +92,7 @@ Six algorithms, each exact or honest about its error.
 
 ## T3: Policies, backends and correctness
 
-Status: **Planned** · Needs: T2
+Status: **Planned** · Needs: T2 · Issue: [#3](https://github.com/Siddhesh-source/aegis/issues/3)
 
 Many limits, one decision, and a clear word on what survives a failure.
 
@@ -126,7 +126,7 @@ Many limits, one decision, and a clear word on what survives a failure.
 
 ## T4: Decision service
 
-Status: **Planned** · Needs: T3
+Status: **Planned** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/aegis/issues/4)
 
 The first version that another service can call.
 
@@ -161,7 +161,7 @@ The first version that another service can call.
 
 ## T5: Resilience
 
-Status: **Planned** · Needs: T4
+Status: **Planned** · Needs: T4 · Issue: [#5](https://github.com/Siddhesh-source/aegis/issues/5)
 
 Aegis breaks, and its callers do not.
 
@@ -194,7 +194,7 @@ Aegis breaks, and its callers do not.
 
 ## T6: Control plane
 
-Status: **Planned** · Needs: T5
+Status: **Planned** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/aegis/issues/6)
 
 Limits change safely, and mistakes can be undone.
 
@@ -226,7 +226,7 @@ Limits change safely, and mistakes can be undone.
 
 ## T7: SDKs, middleware and Envoy
 
-Status: **Planned** · Needs: T6
+Status: **Planned** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/aegis/issues/7)
 
 Four languages and a gateway, one behaviour.
 
@@ -259,7 +259,7 @@ Four languages and a gateway, one behaviour.
 
 ## T8: Hot keys, leases and work in progress
 
-Status: **Planned** · Needs: T7
+Status: **Planned** · Needs: T7 · Issue: [#8](https://github.com/Siddhesh-source/aegis/issues/8)
 
 Less traffic to the backend, with a bound that is still known.
 
@@ -291,7 +291,7 @@ Less traffic to the backend, with a bound that is still known.
 
 ## T9: Regions, adaptive limits and fairness
 
-Status: **Planned** · Needs: T8
+Status: **Planned** · Needs: T8 · Issue: [#9](https://github.com/Siddhesh-source/aegis/issues/9)
 
 Limits across regions and among tenants that compete.
 
@@ -325,7 +325,7 @@ Limits across regions and among tenants that compete.
 
 ## T10: Deployment, operations and release
 
-Status: **Planned** · Needs: T9
+Status: **Planned** · Needs: T9 · Issue: [#10](https://github.com/Siddhesh-source/aegis/issues/10)
 
 v1.0.0, or a list of what is missing.
 
