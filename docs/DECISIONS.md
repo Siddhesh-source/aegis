@@ -105,3 +105,22 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 **Cause:** the machine was busy. A thread that only reads the clock lost the processor 212 times in 4 seconds, for up to 12 ms. With the machine calm it lost it 1 to 5 times, and the rig was on time again. The number of workers made no clear difference.
 **Choice:** measure again on the calm machine and accept that result. Both results met the target, so nothing was gained by the choice.
 **Still open:** the third accepted run was 8.6 ms late. This does not matter for B01, which is a rate. It would for B07, a P99 of 5 ms: that needs a quieter machine.
+
+### D-018 · Buckets count in exact parts, not in millionths
+2026-12-25
+**Context:** the plan was millionths of a token, with the remainder of each rounding kept. The product of time, rate and a million passes 2^53 quickly, and a kept remainder is one more thing to get wrong.
+**Choice:** a token has as many parts as the rate in lowest terms needs. Then nothing is rounded. The price: `burst × parts` must stay below 2^53, which refuses some large limits with odd numbers. The error says to use a shorter period.
+
+### D-019 · What the comparison with the models found
+2026-12-25
+**Found:** the script of the leaky bucket added level and cost before it compared them. Near the largest allowed limits the sum passed 2^53, and the time to wait was slightly wrong, in 9 of 600,000 random steps (seeds 1798216076948782134, 1798216089693247613 and 1798216105375814937). No request too many was admitted. The script now compares the cost with the room that is left, and a test and a guard hold that border.
+**Also:** the comparison let its clock run past the year 2110, where times themselves are too large. That was a fault of the comparison and is capped there.
+
+### D-020 · A sliding window counter that cannot be gamed
+2026-12-25 · Asked for by the owner
+**Context:** the first version kept two counts and estimated the share of the older one. Measured with hostile traffic at 100 a minute, it admitted 198,001 requests where an exact log admits 101,000, and up to 198 in one minute. (That code and its raw output were never merged.)
+**Options:** document the weakness; estimate with more and smaller windows, which makes it smaller; count every slot that touches the window in full.
+**Choice:** 32 slots, each counted in full. The same traffic now gets 101,000 through, and never more than 100 in a minute.
+**Price:** state of at most 33 counts instead of 2, and up to 1/32 of a window more patience. Even traffic at the limit got 1.3% less through than with an exact log.
+**Changes the ticket:** T2 asked to reproduce the worst case of the estimate. It now asks that hostile traffic gains nothing, which is stricter.
+**Found on the way:** the first version of the slots remembered only the newest slot, not the latest moment. After a clock went back within one slot, a dropped slot was missing, and 20 requests got into a window of 17. A random test in CI found it (seed 18012539239843498032). The state now holds the exact time, a fixed test covers the case, and the random test runs ten times as many cases.

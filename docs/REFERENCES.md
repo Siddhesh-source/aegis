@@ -15,7 +15,7 @@ What was read on 2026-12-25, and what Aegis takes from it. Statements are summar
 | [uber-go/ratelimit](https://github.com/uber-go/ratelimit) | Leaky bucket in one process. `Take` blocks, so it shapes | We police and never block a caller |
 | [Kong rate limiting](https://developer.konghq.com/plugins/rate-limiting-advanced/) | Nodes sync counters at an interval; only synchronous mode is accurate. Their example admits 10% too many. Falls back to local limits without Redis | Leases counted beforehand, so the bound is known |
 | [Pingora limits](https://docs.rs/pingora-limits/latest/pingora_limits/) | Count-min sketch to estimate frequent items | An option for finding hot keys (T8). Never for deciding |
-| [Cloudflare, 2017](https://blog.cloudflare.com/counting-things-a-lot-of-different-things/) | Sliding window counter: 0.003% of 400 million requests judged wrongly | Offered as approximate, with its worst case stated |
+| [Cloudflare, 2017](https://blog.cloudflare.com/counting-things-a-lot-of-different-things/) | Sliding window counter: 0.003% of 400 million requests judged wrongly | Not used as described there: its worst case lets almost twice the limit through (D-020) |
 | [Stripe, 2017](https://stripe.com/blog/rate-limiters) | Rate and concurrency limits, load shedding by priority; fail open, kill switches, dark launches | T5, T6, T8 and T9 |
 | [RFC 6585](https://www.rfc-editor.org/rfc/rfc6585) | `429` may carry `Retry-After` and must not be cached | Middleware |
 | [IETF RateLimit draft 12](https://www.ietf.org/archive/id/draft-ietf-httpapi-ratelimit-headers-12.txt) | Still a draft (20 November 2026). Parameters were renamed since revision 10 | Optional, versioned |

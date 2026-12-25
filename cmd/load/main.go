@@ -8,7 +8,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,12 +15,11 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/Siddhesh-source/aegis/internal/evidence"
 	"github.com/Siddhesh-source/aegis/internal/load"
 )
 
@@ -50,7 +48,7 @@ func run(ctx context.Context) error {
 			return errors.New("a result needs -machine and -topology")
 		}
 		var err error
-		if commit, err = cleanCommit(); err != nil {
+		if commit, err = evidence.Commit(); err != nil {
 			return err
 		}
 	}
@@ -93,7 +91,7 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := write(os.Stdout, r); err != nil {
+		if err := evidence.Write(os.Stdout, r); err != nil {
 			return err
 		}
 		reports = append(reports, r)
@@ -101,51 +99,10 @@ func run(ctx context.Context) error {
 	if *target == "" {
 		return nil
 	}
-	return save(*target, commit, *machine, *topology, reports)
-}
-
-func write(w io.Writer, v any) error {
-	e := json.NewEncoder(w)
-	e.SetIndent("", "  ")
-	return e.Encode(v)
-}
-
-// cleanCommit names the commit that is measured. Changed files would make
-// that a lie.
-func cleanCommit() (string, error) {
-	changed, err := exec.Command("git", "status", "--porcelain").Output()
-	if err != nil {
-		return "", fmt.Errorf("git status: %w", err)
-	}
-	if len(changed) > 0 {
-		return "", errors.New("commit first: a result belongs to a commit")
-	}
-	hash, err := exec.Command("git", "rev-parse", "HEAD").Output()
-	return strings.TrimSpace(string(hash)), err
-}
-
-func save(target, commit, machine, topology string, reports []load.Report) error {
 	var achieved []float64
 	for _, r := range reports {
 		achieved = append(achieved, r.Achieved)
 	}
-	raw := "bench/results/raw/" + target + ".json"
-	result := map[string]any{
-		"target": target, "commit": commit, "date": time.Now().UTC().Format(time.DateOnly),
-		"machine": machine, "topology": topology, "command": "go run ./cmd/load " + strings.Join(os.Args[1:], " "),
-		"offered": reports[0].Offered, "runs": achieved, "raw": raw,
-	}
-	if err := os.MkdirAll("bench/results/raw", 0o755); err != nil {
-		return err
-	}
-	for path, v := range map[string]any{raw: reports, "bench/results/" + target + ".json": result} {
-		f, err := os.Create(filepath.FromSlash(path))
-		if err != nil {
-			return err
-		}
-		if err := errors.Join(write(f, v), f.Close()); err != nil {
-			return err
-		}
-	}
-	return nil
+	return evidence.Save(evidence.Result{Target: *target, Commit: commit, Machine: *machine, Topology: *topology,
+		Command: "go run ./cmd/load " + strings.Join(os.Args[1:], " "), Offered: reports[0].Offered, Runs: achieved}, reports)
 }

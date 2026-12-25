@@ -68,8 +68,8 @@ func check(g guard) error {
 	if n := strings.Count(string(source), g.old); n != 1 {
 		return fmt.Errorf("the rule was found %d times in %s, not once", n, g.file)
 	}
-	if out, err := run(g, ""); err != nil || !strings.Contains(out, "--- PASS: "+g.test) {
-		return fmt.Errorf("%s does not pass with the rule in place:\n%s", g.test, out)
+	if err := intact(g); err != nil {
+		return err
 	}
 
 	dir, err := os.MkdirTemp("", "guard")
@@ -106,15 +106,31 @@ func check(g guard) error {
 	return nil
 }
 
-func run(g guard, overlay string) (string, error) {
-	in := g.in
-	if in == "" {
-		in = "./" + filepath.ToSlash(filepath.Dir(g.file))
+// baselines holds one run of each test with all rules in place.
+var baselines sync.Map
+
+func intact(g guard) error {
+	once, _ := baselines.LoadOrStore(g.where()+" "+g.test, sync.OnceValue(func() error {
+		if out, err := run(g, ""); err != nil || !strings.Contains(out, "--- PASS: "+g.test) {
+			return fmt.Errorf("%s does not pass with the rule in place:\n%s", g.test, out)
+		}
+		return nil
+	}))
+	return once.(func() error)()
+}
+
+func (g guard) where() string {
+	if g.in != "" {
+		return g.in
 	}
-	args := []string{"test", "-count=1", "-v", "-timeout=90s", "-run", "^" + g.test + "$"}
+	return "./" + strings.TrimSuffix(filepath.ToSlash(filepath.Dir(g.file)), "/lua")
+}
+
+func run(g guard, overlay string) (string, error) {
+	args := []string{"test", "-count=1", "-v", "-timeout=90s", "-run", "^" + strings.ReplaceAll(g.test, "/", "$/^") + "$"}
 	if overlay != "" {
 		args = append(args, "-overlay", overlay)
 	}
-	out, err := exec.Command("go", append(args, in)...).CombinedOutput()
+	out, err := exec.Command("go", append(args, g.where())...).CombinedOutput()
 	return string(out), err
 }
