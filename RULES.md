@@ -56,7 +56,7 @@ Binding for everyone who changes this repository, people and tools alike. **Chec
 2. **Checked:** no attribution to AI tools, in commits or pull requests: no `Co-Authored-By` for a tool, no "Generated with".
 3. One logical change for each commit. The body says why.
 4. Branches: `type/issue-short-name`, for example `feat/2-gcra-script`.
-5. `main` changes only by pull request, squashed, with green CI. No force push. No red `main`.
+5. **Checked:** `main` changes only by pull request with green CI, and every pull request is squashed into one commit there. A branch may have as many commits as the work needs; they stay readable in the pull request. No force push to `main`. No red `main`.
 6. Every pull request names its issue. It closes a ticket only when the ticket is done.
 7. No secrets, no `.env`, no personal paths.
 8. Nothing on AWS may cost money ([D-014](docs/DECISIONS.md)). Creating anything there needs the owner's approval.
