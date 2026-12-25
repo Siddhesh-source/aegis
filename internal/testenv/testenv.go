@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -179,8 +180,13 @@ wait`
 func samePorts(t testing.TB, n int) (ports, addrs []string, bindings dockernet.PortMap) {
 	t.Helper()
 	bindings = dockernet.PortMap{}
-	for range n {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+	for tries := 0; len(ports) < n; tries++ {
+		// Below the ports that the system gives to connections. Of those, one that
+		// is free now may be taken before the container starts.
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(20000+rand.IntN(12000)))
+		if err != nil && tries < 1000 {
+			continue
+		}
 		must(t, "find a free port", err)
 		defer l.Close() // held until all are found, so that they differ
 		port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
