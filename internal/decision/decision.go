@@ -1,0 +1,223 @@
+// Package decision answers requests: it finds the limits that apply, and
+// counts on all of them or on none.
+package decision
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Siddhesh-source/aegis/internal/algorithm"
+	"github.com/Siddhesh-source/aegis/internal/policy"
+	"github.com/Siddhesh-source/aegis/internal/storage"
+)
+
+// Reason says why a decision is what it is. docs/API.md §1 lists them.
+type Reason string
+
+// Reasons of an answer that a backend or a policy gave.
+const (
+	WithinQuota   Reason = "WITHIN_QUOTA"
+	QuotaExceeded Reason = "QUOTA_EXCEEDED"
+	Exempt        Reason = "EXEMPT"
+	NoPolicy      Reason = "NO_POLICY"
+)
+
+// MaxID is the longest request ID, in bytes.
+const MaxID = 64
+
+// Request is one question of a caller.
+type Request struct {
+	ID          string // optional; makes it safe to ask again
+	Credential  string // who asks, from the connection
+	Descriptors map[string]string
+	Cost        int64
+}
+
+// Limit is what one policy says.
+type Limit struct {
+	Policy    string
+	Rule      string
+	Allowed   bool
+	Capacity  int64
+	Remaining int64
+	Retry     time.Duration
+	Reset     time.Duration
+}
+
+// Decision is the answer to a request.
+type Decision struct {
+	Allowed  bool
+	Reason   Reason
+	Repeated bool // this ID was decided before
+	Limits   []Limit
+}
+
+// Engine decides with one set of policies.
+type Engine struct {
+	policies *policy.Compiled
+	backends map[policy.Profile]storage.Backend
+}
+
+// Offers sums up what the backends can promise, to compile policies against.
+func Offers(backends ...storage.Backend) policy.Backend {
+	var o policy.Backend
+	for _, b := range backends {
+		o.Profiles = append(o.Profiles, b.Profile())
+		if b.Profile() == policy.Standard {
+			o.OnePartition = b.OnePartition()
+		}
+	}
+	return o
+}
+
+// New returns an engine. The policies were compiled against Offers of the same
+// backends.
+func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
+	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}}
+	for _, b := range backends {
+		e.backends[b.Profile()] = b
+	}
+	return e
+}
+
+// part is what one backend can decide in one step.
+type part struct {
+	backend storage.Backend
+	request algorithm.Request
+	members []int // positions in the limits of the decision
+	answer  algorithm.Answer
+	err     error
+}
+
+// Decide answers a request. After an error that is not policy.ErrInvalid,
+// algorithm.ErrInvalid or algorithm.ErrConflict, the request may have counted.
+func (e *Engine) Decide(ctx context.Context, r Request) (Decision, error) {
+	if len(r.ID) > MaxID || !utf8.ValidString(r.ID) {
+		return Decision{}, fmt.Errorf("%w: a request ID is text of at most %d bytes", policy.ErrInvalid, MaxID)
+	}
+	if r.Cost < 1 {
+		return Decision{}, fmt.Errorf("%w: cost must be at least 1", policy.ErrInvalid)
+	}
+	applied, err := e.policies.Match(r.Descriptors, r.Credential)
+	if err != nil {
+		return Decision{}, err
+	}
+	if len(applied) == 0 {
+		return Decision{Allowed: e.policies.NoPolicyAllows(), Reason: NoPolicy}, nil
+	}
+	counted := applied[:0]
+	for _, a := range applied {
+		if !a.Exempt {
+			counted = append(counted, a)
+		}
+	}
+	if len(counted) == 0 {
+		return Decision{Allowed: true, Reason: Exempt}, nil
+	}
+
+	parts, err := e.split(counted, r)
+	if err != nil {
+		return Decision{}, err
+	}
+	var wg sync.WaitGroup
+	for _, p := range parts[1:] {
+		wg.Go(func() { p.answer, p.err = p.backend.Decide(ctx, p.request) })
+	}
+	parts[0].answer, parts[0].err = parts[0].backend.Decide(ctx, parts[0].request)
+	wg.Wait()
+
+	d := Decision{Allowed: true, Reason: WithinQuota, Limits: make([]Limit, len(counted))}
+	var failed error
+	for _, p := range parts {
+		failed = errors.Join(failed, p.err)
+		d.Allowed = d.Allowed && p.err == nil && p.answer.Allowed
+		d.Repeated = d.Repeated || p.answer.Repeated
+	}
+	if !d.Allowed {
+		e.giveBack(ctx, parts)
+	}
+	if failed != nil {
+		return Decision{}, failed
+	}
+	if !d.Allowed {
+		d.Reason = QuotaExceeded
+	}
+	for _, p := range parts {
+		for i, m := range p.members {
+			a, c := p.answer.Limits[i], counted[m]
+			d.Limits[m] = Limit{Policy: c.Policy.ID, Rule: c.Rule, Allowed: a.Allowed, Capacity: c.Limit.Capacity(),
+				Remaining: a.Remaining, Retry: time.Duration(a.Retry) * time.Microsecond, Reset: time.Duration(a.Reset) * time.Microsecond}
+		}
+	}
+	return d, nil
+}
+
+// split groups limits by backend, and by partition where one step cannot
+// cross partitions. A policy with atomic accounting never ends up in more than
+// one part: policy.Compile refuses such a set.
+func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
+	var parts []*part
+	byPlace := map[string]*part{}
+	for i, a := range counted {
+		b, ok := e.backends[a.Policy.Profile]
+		if !ok {
+			return nil, fmt.Errorf("no backend for the profile %s", a.Policy.Profile)
+		}
+		place := string(b.Profile())
+		if b.OnePartition() {
+			place += a.Key[:strings.Index(a.Key, "}")]
+		}
+		p := byPlace[place]
+		if p == nil {
+			p = &part{backend: b, request: algorithm.Request{Cost: r.Cost}}
+			byPlace[place] = p
+			parts = append(parts, p)
+		}
+		p.request.Counts = append(p.request.Counts, algorithm.Count{Key: a.Key, Limit: a.Limit})
+		p.members = append(p.members, i)
+	}
+	id := r.ID
+	if id != "" {
+		id = "caller:" + id
+	} else if len(parts) > 1 {
+		id = "aegis:" + rand.Text() // so that nothing is given back twice
+	}
+	for _, p := range parts {
+		if err := p.request.Validate(); err != nil { // before any part counts
+			return nil, err
+		}
+		if id != "" {
+			p.request.Record = e.policies.Record(p.request.Counts[0].Key, id)
+			p.request.Asks = e.policies.Asks(counted, r.Cost)
+		}
+	}
+	return parts, nil
+}
+
+// giveBack takes back the parts that counted, after another one refused or
+// failed. If that fails, quota is lost for a while: others may be refused, but
+// nobody gets too much.
+func (e *Engine) giveBack(ctx context.Context, parts []*part) {
+	if len(parts) == 1 {
+		return // all or nothing already
+	}
+	// The caller may be gone, but the others should not pay for that.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, p := range parts {
+		if p.err == nil && p.answer.Allowed {
+			wg.Go(func() {
+				// Nothing to do about an error: the quota comes back with time.
+				_, _ = p.backend.GiveBack(ctx, p.request, p.answer)
+			})
+		}
+	}
+	wg.Wait()
+}

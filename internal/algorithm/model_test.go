@@ -296,3 +296,102 @@ func TestTagsSeparateWhatDoesNotFit(t *testing.T) {
 		t.Error("a new count starts a new state")
 	}
 }
+
+// Counting, waiting and giving back in any order never gets more than the
+// bound through. Giving back the whole cost does, as time returns some of it.
+func TestGivingBackCreatesNothing(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	t.Logf("seed %d", seed)
+	naive := func(m *Model, l Limit, cost int64) {
+		switch l.Kind {
+		case GCRA:
+			m.time -= l.interval() * cost
+		case TokenBucket:
+			_, unit := l.parts()
+			m.parts = min(l.Burst*unit, m.parts+cost*unit)
+		case LeakyBucket:
+			_, unit := l.parts()
+			m.parts = max(0, m.parts-cost*unit)
+		}
+	}
+	for _, kind := range Kinds {
+		wrong := 0
+		for _, simple := range []bool{false, true} {
+			r := rand.New(rand.NewPCG(seed, 5))
+			returned := 0
+			for range 2000 {
+				l := Limit{Kind: kind, Count: 1 + r.Int64N(10)}
+				l.Period = l.Count * (MinPeriod + r.Int64N(5000))
+				var promise bound.Bound = bound.Rolling{Limit: l.Count, Window: l.Period}
+				switch kind {
+				case FixedWindow:
+					promise = bound.Aligned{Limit: l.Count, Window: l.Period}
+				case GCRA, TokenBucket, LeakyBucket:
+					l.Burst = 1 + r.Int64N(10)
+					promise = bound.Rate{Burst: l.Burst, Interval: l.Period / l.Count}
+				}
+				var m Model
+				var kept []bound.Admission
+				now := int64(1e15)
+				for range 80 {
+					if back := r.IntN(12) == 0; back && kind != GCRA { // GCRA does not remember the latest time
+						now -= r.Int64N(l.Period)
+					}
+					now += r.Int64N(2 * l.Period / l.Count)
+					if len(kept) > 0 && r.IntN(3) == 0 {
+						i := len(kept) - 1 - r.IntN(min(4, len(kept)))
+						if simple {
+							naive(&m, l, kept[i].Cost)
+						} else {
+							m.Give(l, kept[i].Cost, kept[i].At, now)
+						}
+						kept = slices.Delete(kept, i, i+1)
+						returned++
+						continue
+					}
+					cost := 1 + r.Int64N(1+l.Capacity()/3)
+					if d := take(t, &m, l, cost, now); d.Allowed {
+						kept = append(kept, bound.Admission{At: d.At, Cost: cost})
+					}
+				}
+				if v, found, err := bound.Check(kept, promise); err != nil || found && !simple {
+					t.Fatalf("%+v: %v %v", l, v, err)
+				} else if found {
+					wrong++
+				}
+			}
+			if returned < 1000 {
+				t.Errorf("%s: only %d returns", kind, returned)
+			}
+			if kind != GCRA && kind != TokenBucket && kind != LeakyBucket {
+				break // nothing returns with time, so the whole cost is right
+			}
+			if simple && wrong == 0 {
+				t.Errorf("%s: this test does not notice the simple, wrong way", kind)
+			}
+		}
+	}
+}
+
+// A request is given back after its state has expired and the clock went back.
+// The new state never held it, so nothing may come free.
+func TestGivingBackToANewState(t *testing.T) {
+	for _, kind := range Kinds {
+		l := Limit{Kind: kind, Count: 4, Period: 4 * second}
+		if kind == GCRA || kind == TokenBucket || kind == LeakyBucket {
+			l.Burst = 4
+		}
+		for _, back := range []int64{1, second, 30 * second} {
+			var m Model
+			at := take(t, &m, l, 4, 1e15).At
+			m = Model{} // expired
+			now := at - back
+			take(t, &m, l, 4, now)
+			m.Give(l, 4, at, now)
+			if d := take(t, &m, l, 1, now); d.Allowed {
+				t.Errorf("%s, %dµs back: a full state allowed a request: %+v", kind, back, d)
+			}
+		}
+	}
+}

@@ -52,7 +52,8 @@ A check timed out. It may or may not have counted.
 
 - **Without a request ID,** SDKs do not repeat a check. They apply the failure mode.
 - **With a request ID,** one repetition within the same deadline is safe. The first decision is kept for 60 seconds in the same partition and returned again.
-- The same ID with another cost, key or policy is an error (`REQUEST_ID_CONFLICT`).
+- The same ID with another cost, key or policy is an error (`REQUEST_ID_CONFLICT`), as long as it falls into the same partition. In another partition nobody remembers the ID, and it is a new request.
+- Aegis itself never sends a decision to Redis twice. The usual Redis client does so on a cluster after a timeout; ours is told not to, and a test holds that.
 - After 60 seconds, or if Redis lost the record, a repetition may count twice. That refuses early; it does not admit too many.
 
 ## 5. Failures
