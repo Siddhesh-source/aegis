@@ -72,10 +72,20 @@ func start(t testing.TB, base string, port int, env map[string]string, ready wai
 	testcontainers.CleanupNetwork(t, nw)
 	must(t, "Docker is needed for this test", err)
 
-	server, err := testcontainers.Run(ctx, "", testcontainers.WithDockerfile(image(t, base)),
-		testcontainers.WithEnv(env), testcontainers.WithCmd(command...),
-		network.WithNetwork([]string{"backend"}, nw), testcontainers.WithWaitStrategy(ready))
-	testcontainers.CleanupContainer(t, server)
+	var server testcontainers.Container
+	for range 5 {
+		var c *testcontainers.DockerContainer
+		c, err = testcontainers.Run(ctx, "", testcontainers.WithDockerfile(image(t, base)),
+			testcontainers.WithEnv(env), testcontainers.WithCmd(command...),
+			network.WithNetwork([]string{"backend"}, nw), testcontainers.WithWaitStrategy(ready))
+		testcontainers.CleanupContainer(t, c)
+		server = c
+		// Tests of several packages build the same image at the same time, and
+		// only one of them may name it. The next build comes from the cache.
+		if err == nil || !strings.Contains(err.Error(), "AlreadyExists") {
+			break
+		}
+	}
 	must(t, "start "+base, err)
 
 	proxy, err := testcontainers.Run(ctx, proxyImage, testcontainers.WithExposedPorts("8474/tcp", "1000/tcp"),
@@ -148,20 +158,7 @@ func RedisCluster(t testing.TB) []string {
 	t.Helper()
 	// The bus between the nodes has no TLS here. Its ports are not published, and
 	// the container lives as long as the test. Never do this in a deployment.
-	//
-	// Clients follow the addresses that the nodes tell them. So each node has
-	// the same port inside and outside.
-	var ports, addrs []string
-	var held []net.Listener
-	bindings := dockernet.PortMap{}
-	for range 6 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		must(t, "find a free port", err)
-		held = append(held, l) // until all six are found, so that they differ
-		port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
-		addrs, ports = append(addrs, l.Addr().String()), append(ports, port)
-		bindings[dockernet.MustParsePort(port+"/tcp")] = []dockernet.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: port}}
-	}
+	ports, addrs, bindings := samePorts(t, 6)
 	script := `
 i=0
 for p in ` + strings.Join(ports, " ") + `; do
@@ -175,15 +172,28 @@ redis-cli --cluster create ` + strings.Join(addrs, " ") + ` --cluster-replicas 1
 for p in ` + strings.Join(ports, " ") + `; do until redis-cli -p $p cluster info | grep -q cluster_state:ok; do sleep 0.1; done; done
 echo all nodes agree
 wait`
-	for _, l := range held {
-		l.Close()
-	}
 	c, err := testcontainers.Run(t.Context(), redisImage, testcontainers.WithExposedPorts(ports...),
 		testcontainers.WithHostConfigModifier(func(c *container.HostConfig) { c.PortBindings = bindings }),
 		testcontainers.WithCmd("bash", "-c", script), testcontainers.WithWaitStrategy(wait.ForLog("all nodes agree")))
 	testcontainers.CleanupContainer(t, c)
 	must(t, "start the cluster", err)
 	return addrs
+}
+
+// samePorts finds free ports for servers that tell clients their address. Such
+// a server needs the same port inside and outside of its container.
+func samePorts(t testing.TB, n int) (ports, addrs []string, bindings dockernet.PortMap) {
+	t.Helper()
+	bindings = dockernet.PortMap{}
+	for range n {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		must(t, "find a free port", err)
+		defer l.Close() // held until all are found, so that they differ
+		port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+		addrs, ports = append(addrs, l.Addr().String()), append(ports, port)
+		bindings[dockernet.MustParsePort(port+"/tcp")] = []dockernet.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: port}}
+	}
+	return ports, addrs, bindings
 }
 
 func image(t testing.TB, base string) testcontainers.FromDockerfile {
