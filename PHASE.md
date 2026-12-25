@@ -21,10 +21,10 @@ For every ticket, beside its own criteria:
 
 | For | What |
 |---|---|
-| T1 | Docker on the development machine; approval of the documents |
+| T1 | Nothing more. Documents and targets were approved on 2026-12-25 (D-013) |
 | T4 onwards | A quiet, declared machine for accepted benchmark results |
 | T7 | Accounts for Maven Central, PyPI and npm |
-| T9 | Two real regions, before claiming a regional deployment. Costs money |
+| T9 | A look at the AWS account: does the free plan allow two regions? If not, regions stay simulated and v1 says so (D-014) |
 | T10 | Somebody independent for the security review |
 
 ## T1: Foundations
@@ -48,7 +48,7 @@ The tools that later tickets are judged by. They come first, so that no one tune
 - [ ] The rig shows the delay of a server that stops for one second. A rig that waits for answers would hide it.
 - [ ] CI fails when Docker is missing. It does not skip.
 - [ ] A ticket marked Done without evidence fails CI. Shown by a test.
-- [ ] The threat model and contracts have been read and approved by the owner.
+- [x] The threat model and contracts have been read and approved by the owner (D-013).
 
 **Benchmarks**
 

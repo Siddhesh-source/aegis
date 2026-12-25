@@ -13,6 +13,8 @@ The plan for running Aegis. A runbook counts only after it has been practised (T
 
 Kubernetes and Helm cover all but `dev`. A simulated second region on one machine does **not** prove a regional deployment.
 
+**On AWS, everything stays within the free tier** ([D-014](DECISIONS.md)): a hosted demo is the `dev` profile on one small server. The other profiles run locally, with Kubernetes in kind.
+
 ## 2. Service targets
 
 | Target | Counts as good | Period |

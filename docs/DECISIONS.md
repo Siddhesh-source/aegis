@@ -64,3 +64,21 @@ Shaping would hold other people's requests in our memory. The specification allo
 **Options:** a review checklist; a program in CI.
 **Choice:** `repocheck`. A ticket cannot be marked Done while one of its requirements lacks evidence or one of its targets lacks a passing result.
 **Cost:** it proves that evidence exists and that numbers pass, not that the evidence is good. Review does that.
+
+### D-013 · Documents and targets are approved
+2026-12-25 · Owner
+Approves D-003 to D-012 and every target in [`bench/targets.json`](../bench/targets.json).
+
+### D-014 · Everything on AWS fits the free tier
+2026-12-25 · Owner
+**Rule:** nothing in this project may cause a charge on AWS. Work that needs more runs on the development machine.
+
+| Consequence | Why |
+|---|---|
+| Kubernetes runs in kind, not EKS | The EKS control plane costs [$0.10 an hour](https://aws.amazon.com/eks/pricing/), about $73 a month |
+| Hosted demo: one small server with containers | A free plan ends [after 6 months or when its credit is used](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), and the account is then suspended |
+| Benchmarks and the soak run locally | A small shared server measures AWS's limits, not ours |
+| Regions are simulated, until a check on the account shows that two are free | AWS lists several regions as an [advanced feature](https://aws.amazon.com/free/free-tier-faqs/); the free plan may not allow it |
+
+**Cost:** v1 may ship with the words "several regions were tested in simulation only". The specification (§8.5) allows that test, but not a claim of real regional readiness.
+**Before anything is created on AWS:** the owner confirms the account's plan, and a budget alarm exists.
