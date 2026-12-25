@@ -15,6 +15,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/Siddhesh-source/seki/internal/node"
 	"github.com/Siddhesh-source/seki/internal/service"
 	"github.com/Siddhesh-source/seki/internal/storage"
@@ -41,6 +43,8 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if *path == "" {
 		return errors.New("needs -config FILE")
 	}
+	// Trace exporters report through this. The default is plain text on stderr.
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { log.Warn("traces", "error", err) }))
 	c, err := node.ReadConfig(*path)
 	if err != nil {
 		return err

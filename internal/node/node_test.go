@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -612,5 +613,29 @@ func TestBadClientsAreNotLoaded(t *testing.T) {
 	until(t, "the node has seen the file", func() bool { return strings.Contains(log.String(), "kept the old files") })
 	if d, err := overREST(t, n, nil).decide(t.Context(), token, question{}); err != nil || !d.Allowed {
 		t.Errorf("got %+v %v", d, err)
+	}
+}
+
+// The example of the README, with its credential and its limits.
+func TestExample(t *testing.T) {
+	c, err := node.ReadConfig("../../examples/dev/seki.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Redis.Addresses = []string{testenv.Redis(t).Addr}
+	c.Listen.REST, c.Listen.GRPC, c.Listen.Admin = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
+	n, err := node.Start(t.Context(), c, slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := question{Descriptors: map[string]string{"tenant": "t-7", "user": "u-42", "endpoint": "login"}}
+	for i := range 4 {
+		d, err := overREST(t, n, nil).decide(t.Context(), "seki_example", q)
+		if err != nil || d.Error != "" || d.Allowed != (i < 3) {
+			t.Errorf("answer %d: %+v %v", i+1, d, err)
+		}
+	}
+	if err := n.Stop(); err != nil {
+		t.Error(err)
 	}
 }

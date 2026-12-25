@@ -1,0 +1,8 @@
+{
+  "plaintext": true,
+  "redis": {"addresses": ["127.0.0.1:6379"], "pool": 32},
+  "key_secret_file": "key",
+  "policies": ["shop.json"],
+  "clients": "clients.json",
+  "drain": "0s"
+}
