@@ -1,6 +1,8 @@
 # API contract
 
-REST and gRPC offer the same operations. T4 writes them as `api/openapi.yaml` and `api/proto/`, and from then on those files are the contract. Until the first release this page may change.
+REST and gRPC offer the same operations. [`api/openapi.yaml`](../api/openapi.yaml) and [`api/proto/`](../api/proto) are the contract, and [the same cases](../api/contract) run against both. This page explains them. Until the first release they may change.
+
+**So far:** §1 and §2. The rest is planned, and so is every field marked with a ticket.
 
 ## 1. Decide
 
@@ -21,15 +23,15 @@ REST and gRPC offer the same operations. T4 writes them as `api/openapi.yaml` an
   "remaining": 0,
   "retry_after_ms": 2400,
   "policy_id": "login-limit",
-  "policy_version": 12,
   "reason": "QUOTA_EXCEEDED",
-  "degraded": false,
   "limits": [
-    {"policy_id": "tenant-minute", "allowed": true,  "limit": 10000, "remaining": 2500, "retry_after_ms": 0},
-    {"policy_id": "login-limit",   "allowed": false, "limit": 100,   "remaining": 0,    "retry_after_ms": 2400}
+    {"policy_id": "tenant-minute", "allowed": true,  "limit": 10000, "remaining": 2500, "retry_after_ms": 0, "reset_after_ms": 45000},
+    {"policy_id": "login-limit",   "allowed": false, "limit": 100,   "remaining": 0,    "retry_after_ms": 2400, "reset_after_ms": 60000}
   ]
 }
 ```
+
+`policy_version` (T6) and `degraded` (T5) will join them. `namespace` is needed only if the credential is good for several. `cost` is 1 if it is not there; an explicit 0 is an error.
 
 The top level describes the limit that decides: when refused, the one with the longest wait; when allowed, the one with the least left relative to its limit.
 
@@ -40,24 +42,32 @@ The top level describes the limit that decides: when refused, the one with the l
 | `WITHIN_QUOTA` | Yes | Counted |
 | `EXEMPT`, `NO_POLICY` | Yes | Nothing counted |
 | `QUOTA_EXCEEDED` | No | The caller used it up |
-| `CARDINALITY_LIMIT` | No | Too many new keys in this namespace |
-| `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true |
-| `POLICY_STALE` | By failure mode | `degraded` is true |
+| `CARDINALITY_LIMIT` (T5) | No | Too many new keys in this namespace |
+| `BACKEND_UNAVAILABLE` (T5) | By failure mode | `degraded` is true |
+| `POLICY_STALE` (T6) | By failure mode | `degraded` is true |
 
-| Error | HTTP | gRPC |
-|---|---|---|
-| Invalid cost, descriptor or size | 400 | `INVALID_ARGUMENT` |
-| No or wrong credential | 401 | `UNAUTHENTICATED` |
-| Not allowed in this namespace | 403 | `PERMISSION_DENIED` |
-| Request ID used for something else | 409 | `ALREADY_EXISTS` |
-| `OVERLOADED` | 503 | `RESOURCE_EXHAUSTED` |
-| Bug | 500 | `INTERNAL` |
+| Error | HTTP | gRPC | Meaning |
+|---|---|---|---|
+| `INVALID_REQUEST` | 400 | `INVALID_ARGUMENT` | Cost, descriptor, size or JSON. A cost above the limit too: waiting would not help |
+| `UNAUTHENTICATED` | 401 | `UNAUTHENTICATED` | No credential, or a wrong one |
+| `FORBIDDEN` | 403 | `PERMISSION_DENIED` | Not your namespace. One that does not exist looks the same |
+| `REQUEST_ID_CONFLICT` | 409 | `ALREADY_EXISTS` | The ID was used for something else |
+| `DEADLINE_EXCEEDED` | 504 | `DEADLINE_EXCEEDED` | The caller stopped waiting, or a batch ran out of time |
+| `OVERLOADED` | 503 | `RESOURCE_EXHAUSTED` | Too many decisions under way. Nothing counted |
+| `UNAVAILABLE` | 503 | `UNAVAILABLE` | A backend did not answer. The request may have counted |
+| `INTERNAL` | 500 | `INTERNAL` | A bug |
 
-Errors use `application/problem+json` and carry a correlation ID.
+An error means that there is **no decision**. Until T5 brings the failure modes, that is also the answer when the backend is away.
+
+REST errors are `application/problem+json` with `code` and `correlation_id`. gRPC errors carry a `google.rpc.ErrorInfo` with the code as `reason` and the domain `seki`. A gRPC message above 1 MiB is refused by gRPC itself, without that.
+
+Every answer has a correlation ID, in the header `X-Correlation-Id`. It is the trace ID if the request had a `traceparent`.
+
+**Credentials:** `Authorization: Bearer <token>`, or a client certificate. If a token is sent, it has to be right.
 
 ## 2. Batch
 
-`POST /v1/decisions:batch`, up to 100 items. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the deadline passes, unfinished items say so.
+`POST /v1/decisions:batch`, up to 100 items. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the time of the batch is over, unfinished items get `DEADLINE_EXCEEDED`. An invalid item gets its own error. A request ID that appears twice counts once.
 
 For several limits that must hold *together*, use one decision with several policies, not a batch.
 
