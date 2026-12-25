@@ -1,0 +1,28 @@
+# Built
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+*.prof
+
+# Local
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+.claude/
+go.work
+go.work.sum
+
+# SDKs
+node_modules/
+__pycache__/
+.venv/
+target/
+
+# Editors and systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
