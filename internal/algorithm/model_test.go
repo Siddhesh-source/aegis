@@ -1,0 +1,282 @@
+package algorithm
+
+import (
+	"errors"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Siddhesh-source/aegis/internal/bound"
+)
+
+const second = int64(1e6)
+
+// The table in docs/ALGORITHMS.md §7.
+func TestGCRAExample(t *testing.T) {
+	l := Limit{Kind: GCRA, Count: 1, Period: second, Burst: 3}
+	var m Model
+	for i, c := range []struct {
+		at               int64
+		allowed          bool
+		remaining, retry int64
+	}{{0, true, 2, 0}, {0, true, 1, 0}, {0, true, 0, 0}, {second / 2, false, 0, second / 2}, {second, true, 0, 0}} {
+		d := take(t, &m, l, 1, c.at)
+		if d.Allowed != c.allowed || d.Remaining != c.remaining || d.Retry != c.retry {
+			t.Errorf("request %d: %+v, want %+v", i+1, d, c)
+		}
+	}
+}
+
+// Every algorithm keeps its bound, tells the exact time to wait, and may
+// forget its state when it says so. The clock also jumps, in both directions.
+func TestInvariants(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	t.Logf("seed %d", seed)
+	for _, kind := range Kinds {
+		r := rand.New(rand.NewPCG(seed, 2))
+		allowed, refused := 0, 0
+		for range 400 {
+			l := Limit{Kind: kind, Count: 1 + r.Int64N(20)}
+			l.Period = l.Count * (MinPeriod + r.Int64N(5000)) // a whole interval
+			var promise bound.Bound
+			switch kind {
+			case FixedWindow:
+				l.Offset = r.Int64N(l.Period)
+				promise = bound.Aligned{Limit: l.Count, Window: l.Period, Offset: l.Offset}
+			case SlidingLog, SlidingCounter:
+				promise = bound.Rolling{Limit: l.Count, Window: l.Period}
+			default:
+				l.Burst = 1 + r.Int64N(20)
+				promise = bound.Rate{Burst: l.Burst, Interval: l.Period / l.Count}
+			}
+			var m, keeper Model
+			var admitted []bound.Admission
+			now := 1e15 + r.Int64N(1e9)
+			for range 100 {
+				switch r.IntN(12) {
+				case 0:
+					now -= r.Int64N(2 * l.Period)
+				case 1:
+					now += r.Int64N(3*l.Period) + second
+				default:
+					now += r.Int64N(2 * l.Period / l.Count)
+				}
+				cost := 1 + r.Int64N(1+l.Capacity()/3)
+				before := m.clone()
+				d := take(t, &m, l, cost, now)
+
+				keeper.expires = 1 << 62
+				if k := take(t, &keeper, l, cost, now); k != d {
+					t.Fatalf("%+v: the state expired too early: %+v, without expiry %+v", l, d, k)
+				}
+				if d.Allowed {
+					allowed++
+					admitted = append(admitted, bound.Admission{At: d.At, Cost: cost})
+					continue
+				}
+				refused++
+				early, late := before.clone(), before.clone()
+				if d.Retry <= 0 || take(t, &early, l, cost, now+d.Retry-1).Allowed || !take(t, &late, l, cost, now+d.Retry).Allowed {
+					t.Fatalf("%+v cost %d at %d: the time to wait is not exact: %+v", l, cost, now, d)
+				}
+			}
+			if v, found, err := bound.Check(admitted, promise); found || err != nil {
+				t.Fatalf("%+v: %v %v", l, v, err)
+			}
+		}
+		if allowed < 1000 || refused < 1000 {
+			t.Errorf("%s: %d allowed and %d refused prove little", kind, allowed, refused)
+		}
+	}
+}
+
+// More quota at once after a change would be a way to gain some.
+func TestNewNumbersGiveNothing(t *testing.T) {
+	for _, kind := range []Kind{TokenBucket, LeakyBucket, GCRA} {
+		var m Model
+		old := Limit{Kind: kind, Count: 3, Period: 7 * second, Burst: 10}
+		take(t, &m, old, 10, 1e15)
+		for _, l := range []Limit{{Kind: kind, Count: 7, Period: 3 * second, Burst: 10}, {Kind: kind, Count: 1, Period: second, Burst: 5}} {
+			next := m.clone()
+			if d := take(t, &next, l, 1, 1e15); d.Allowed {
+				t.Errorf("%s: an empty limit allowed a request after a change to %+v", kind, l)
+			}
+		}
+	}
+	for _, kind := range []Kind{FixedWindow, SlidingCounter, SlidingLog} {
+		var m Model
+		l := Limit{Kind: kind, Count: 5, Period: second}
+		take(t, &m, l, 5, 1e15)
+		l.Count = 7
+		if d := take(t, &m, l, 1, 1e15); !d.Allowed || d.Remaining != 1 {
+			t.Errorf("%s: raised from 5 to 7 after 5 requests: %+v", kind, d)
+		}
+	}
+}
+
+func TestLimitsOfNumbers(t *testing.T) {
+	day := int64(24 * 3600 * 1e6)
+	const prime = MaxCount - 87 // shares no factor with a day, so a token has the most parts
+	for name, c := range map[string]struct{ good, bad Limit }{
+		"count":            {Limit{Kind: FixedWindow, Count: 1, Period: second}, Limit{Kind: FixedWindow, Period: second}},
+		"largest count":    {Limit{Kind: FixedWindow, Count: MaxCount, Period: second}, Limit{Kind: FixedWindow, Count: MaxCount + 1, Period: second}},
+		"shortest period":  {Limit{Kind: FixedWindow, Count: 1, Period: MinPeriod}, Limit{Kind: FixedWindow, Count: 1, Period: MinPeriod - 1}},
+		"longest period":   {Limit{Kind: FixedWindow, Count: 1, Period: MaxPeriod}, Limit{Kind: FixedWindow, Count: 1, Period: MaxPeriod + 1}},
+		"offset":           {Limit{Kind: FixedWindow, Count: 1, Period: second, Offset: second - 1}, Limit{Kind: FixedWindow, Count: 1, Period: second, Offset: second}},
+		"log":              {Limit{Kind: SlidingLog, Count: MaxLog, Period: day}, Limit{Kind: SlidingLog, Count: MaxLog + 1, Period: day}},
+		"sliding counter":  {Limit{Kind: SlidingCounter, Count: MaxCount, Period: MaxPeriod}, Limit{Kind: SlidingCounter, Count: MaxCount + 1, Period: MaxPeriod}},
+		"token bucket":     {Limit{Kind: TokenBucket, Count: 1, Period: MinPeriod, Burst: MaxCount}, Limit{Kind: TokenBucket, Count: 1, Period: MinPeriod, Burst: MaxCount + 1}},
+		"bucket in parts":  {Limit{Kind: LeakyBucket, Count: prime, Period: day, Burst: (MaxExact - prime) / day}, Limit{Kind: LeakyBucket, Count: prime, Period: day, Burst: (MaxExact-prime)/day + 1}},
+		"gcra tolerance":   {Limit{Kind: GCRA, Count: 1, Period: day, Burst: maxRefill / day}, Limit{Kind: GCRA, Count: 1, Period: day, Burst: maxRefill/day + 1}},
+		"gcra rounding":    {Limit{Kind: GCRA, Count: 1e6, Period: second, Burst: 1}, Limit{Kind: GCRA, Count: 600_000, Period: second, Burst: 1}},
+		"burst missing":    {Limit{Kind: GCRA, Count: 1, Period: second, Burst: 1}, Limit{Kind: GCRA, Count: 1, Period: second}},
+		"burst not wanted": {Limit{Kind: SlidingLog, Count: 1, Period: second}, Limit{Kind: SlidingLog, Count: 1, Period: second, Burst: 1}},
+		"calendar":         {Limit{Kind: FixedWindow, Count: 1, Calendar: Day, Zone: time.UTC}, Limit{Kind: FixedWindow, Count: 1, Calendar: Day}},
+		"algorithm":        {Limit{Kind: GCRA, Count: 1, Period: second, Burst: 1}, Limit{Kind: "other", Count: 1, Period: second}},
+	} {
+		if err := c.good.Validate(); err != nil {
+			t.Errorf("%s: %+v: %v", name, c.good, err)
+		}
+		if err := c.bad.Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %+v: got %v", name, c.bad, err)
+		}
+		var m Model
+		for _, cost := range []int64{-1, 0, c.good.Capacity() + 1} {
+			if _, err := m.Take(c.good, cost, 1e15); !errors.Is(err, ErrInvalid) {
+				t.Errorf("%s: cost %d: got %v", name, cost, err)
+			}
+		}
+		// The largest cost works on an empty state, and then nothing is left.
+		if d := take(t, &m, c.good, c.good.Capacity(), 1e15); !d.Allowed || d.Remaining != 0 {
+			t.Errorf("%s: %+v at full cost: %+v", name, c.good, d)
+		}
+	}
+}
+
+// A day has 23 or 25 hours when clocks change for summer.
+func TestCalendarFollowsTheZone(t *testing.T) {
+	zone, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		calendar Calendar
+		at       time.Time
+		hours    int64
+	}{
+		{Day, time.Date(2026, 3, 29, 0, 0, 0, 0, zone), 23},
+		{Day, time.Date(2026, 10, 25, 0, 0, 0, 0, zone), 25},
+		{Day, time.Date(2026, 6, 1, 0, 0, 0, 0, zone), 24},
+		{Month, time.Date(2028, 2, 1, 0, 0, 0, 0, zone), 29 * 24},
+		{Month, time.Date(2026, 12, 1, 0, 0, 0, 0, zone), 31 * 24},
+	} {
+		var m Model
+		l := Limit{Kind: FixedWindow, Count: 1, Calendar: c.calendar, Zone: zone}
+		if d := take(t, &m, l, 1, c.at.UnixMicro()); d.Reset != c.hours*3600*second {
+			t.Errorf("%s from %s lasts %d hours, want %d", c.calendar, c.at, d.Reset/3600/second, c.hours)
+		}
+	}
+}
+
+// Everything at the end of one window, then as much as possible in the next.
+// This got almost twice the limit through a counter that estimates.
+func TestSlidingCounterCannotBeGamed(t *testing.T) {
+	l := Limit{Kind: SlidingCounter, Count: 100, Period: 60 * second}
+	for _, early := range []int64{1, second, l.slot() - 1, l.slot(), l.slot() + 1, 30 * second} {
+		var m Model
+		start := 1_000_000 * l.Period
+		var admitted []int64
+		for range 200 {
+			if take(t, &m, l, 1, start-early).Allowed {
+				admitted = append(admitted, start-early)
+			}
+		}
+		for at := start; at < start+3*l.Period; at += second / 20 {
+			if take(t, &m, l, 1, at).Allowed {
+				admitted = append(admitted, at)
+			}
+		}
+		if worst := mostInAnyWindow(admitted, l.Period); worst != 100 {
+			t.Errorf("%d in one minute after a burst %dµs before its start, want 100", worst, early)
+		}
+	}
+}
+
+// The price: it refuses only what a log over one slot more would refuse too.
+func TestSlidingCounterIsNotTooStrict(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	t.Logf("seed %d", seed)
+	r := rand.New(rand.NewPCG(seed, 4))
+	refused := 0
+	for range 300 {
+		l := Limit{Kind: SlidingCounter, Count: 1 + r.Int64N(50), Period: MinPeriod + r.Int64N(1e6)}
+		var m Model
+		var log []request
+		now := int64(1e15)
+		for range 300 {
+			now += r.Int64N(3 * l.Period / l.Count)
+			cost := 1 + r.Int64N(1+l.Count/4)
+			if take(t, &m, l, cost, now).Allowed {
+				log = append(log, request{now, cost})
+				continue
+			}
+			refused++
+			sum := cost
+			for _, q := range log {
+				if q.at > now-l.Period-l.slot() {
+					sum += q.cost
+				}
+			}
+			if sum <= l.Count {
+				t.Fatalf("%+v cost %d at %d: refused, with only %d in the window and one slot", l, cost, now, sum-cost)
+			}
+		}
+	}
+	if refused < 1000 {
+		t.Errorf("only %d refusals", refused)
+	}
+}
+
+func mostInAnyWindow(times []int64, window int64) int {
+	slices.Sort(times)
+	worst, first := 0, 0
+	for i := range times {
+		for times[i]-times[first] >= window {
+			first++
+		}
+		worst = max(worst, i-first+1)
+	}
+	return worst
+}
+
+func take(t *testing.T, m *Model, l Limit, cost, now int64) Decision {
+	t.Helper()
+	d, err := m.Take(l, cost, now)
+	if err != nil {
+		t.Fatalf("%+v: %v", l, err)
+	}
+	return d
+}
+
+func TestTagsSeparateWhatDoesNotFit(t *testing.T) {
+	base := Limit{Kind: FixedWindow, Count: 1, Period: second}
+	seen := map[string]bool{}
+	for _, l := range []Limit{base, {Kind: FixedWindow, Period: 2 * second}, {Kind: FixedWindow, Period: second, Offset: 1},
+		{Kind: FixedWindow, Calendar: Day, Zone: time.UTC}, {Kind: FixedWindow, Calendar: Month, Zone: time.UTC},
+		{Kind: SlidingCounter, Period: second}, {Kind: SlidingCounter, Period: 2 * second}, {Kind: SlidingLog, Period: second},
+		{Kind: SlidingLog, Period: 2 * second}, {Kind: TokenBucket}, {Kind: LeakyBucket}, {Kind: GCRA}} {
+		if tag := l.Tag(); seen[tag] || strings.ContainsAny(tag, "{} ") {
+			t.Errorf("%+v: tag %q", l, tag)
+		} else {
+			seen[tag] = true
+		}
+	}
+	base.Count = 9
+	if !seen[base.Tag()] {
+		t.Error("a new count starts a new state")
+	}
+}

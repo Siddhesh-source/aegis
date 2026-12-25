@@ -7,5 +7,6 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 ### Added
 - Specification, design, guarantees, threat model and ten tickets for v1.
 - Checks for commit messages, documents, requirements and benchmark results.
+- Six algorithms as Redis scripts, each compared with a plain model.
 - Tools for proof: a bound checker, a load rig, breakable Redis and PostgreSQL servers for tests, and guards that check the tests.
 - A node that starts, reports its health and stops cleanly. It makes no decisions yet.
