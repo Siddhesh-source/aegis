@@ -136,3 +136,20 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 2026-12-25
 **Context:** the cluster client of go-redis sends a command again after a timeout or a lost connection, also with `MaxRetries: -1`. A script that had already run would count twice.
 **Choice:** every script is sent as a command that must not be repeated. Redirects to another node are still followed, as nothing has run then.
+
+### D-023 · The strict backend is one function in PostgreSQL
+2026-12-25
+**Context:** a strict decision must lock, judge and commit. With one statement for each step, locks would be held over several round trips.
+**Options:** transactions driven from Go; functions in PL/pgSQL.
+**Choice:** functions, called with one statement. They are compared with the same models as the Redis scripts. Their names carry a version, so that old and new nodes can share a database.
+**Cost:** a third version of each algorithm. Rows that expired are removed by `Clean`, which a node must call (T4).
+
+### D-024 · A warning from PostgreSQL is a failure
+2026-12-25
+**Context:** when the wait for the standby is cancelled, the commit "succeeds" with a warning that has no code of its own. A test showed that a filter on codes let it through.
+**Choice:** any warning during a decision means that the decision is not acknowledged.
+
+### D-025 · Failovers are tested with both sorts of old primary
+2026-12-25
+**Context:** a primary can die, or only be out of reach and come back.
+**Choice:** 20 failovers under load for each backend, half of each sort. What callers were told is compared with what the backend still counts. For Redis the loss is published; for PostgreSQL any loss fails the test.

@@ -1,6 +1,6 @@
 # Proof
 
-How claims are tested and measured. **Nothing has been measured yet.** [`RULES.md`](../RULES.md) §5 makes this binding, and `go run ./cmd/repocheck` enforces the parts a program can check.
+How claims are tested and measured. Accepted results are in [`bench/results`](../bench/results). [`RULES.md`](../RULES.md) §5 makes this binding, and `go run ./cmd/repocheck` enforces the parts a program can check.
 
 ## 1. Kinds of test
 

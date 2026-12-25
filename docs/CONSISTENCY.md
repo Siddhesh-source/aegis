@@ -17,7 +17,11 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 
 `strict` accepts only fail closed. Local fallback for a strict policy is a validation error.
 
-**Assumptions of `strict`:** one primary at a time, the old one fenced before promotion, commits that wait for the standby. T3 tests them; without them, the profile promises nothing.
+**Assumptions of `strict`:** commits wait for the standby, and only that standby is promoted. Aegis refuses to start, and each decision fails, if PostgreSQL is not set up to wait. Without these, the profile promises nothing.
+
+- An old primary that lives on after a promotion has lost its standby. So it can acknowledge nothing, and callers get errors until it is stopped. Stop it before you promote: that is faster, and safe with more than one standby.
+- If somebody cancels the wait for the standby, PostgreSQL reports success with a warning. Aegis treats that as a failure, because the commit may be on one server only.
+- Refusals wait for the standby too.
 
 ## 2. How many too many
 
@@ -53,7 +57,7 @@ A check timed out. It may or may not have counted.
 - **Without a request ID,** SDKs do not repeat a check. They apply the failure mode.
 - **With a request ID,** one repetition within the same deadline is safe. The first decision is kept for 60 seconds in the same partition and returned again.
 - The same ID with another cost, key or policy is an error (`REQUEST_ID_CONFLICT`), as long as it falls into the same partition. In another partition nobody remembers the ID, and it is a new request.
-- Aegis itself never sends a decision to Redis twice. The usual Redis client does so on a cluster after a timeout; ours is told not to, and a test holds that.
+- Aegis itself never sends a decision to a backend twice. The usual Redis client does so on a cluster after a timeout; ours is told not to, and a test holds that.
 - After 60 seconds, or if Redis lost the record, a repetition may count twice. That refuses early; it does not admit too many.
 
 ## 5. Failures

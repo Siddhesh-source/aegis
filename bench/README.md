@@ -21,4 +21,8 @@ A result:
 
 At least three runs. `repocheck` takes the **median** of `runs` and compares it with the target. For targets that count violations it takes the **worst** run: one violation is one too many. `raw` holds the unedited output and must exist.
 
+Studies without a target are only in `results/raw/`: `sliding-counter-error`, `redis-failover` and `postgres-failover`.
+
+`postgres-pair.sh` starts the PostgreSQL servers of B05.
+
 The method is in [`docs/PROOF.md`](../docs/PROOF.md) §3.

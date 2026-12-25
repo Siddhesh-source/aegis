@@ -131,6 +131,8 @@ refund = max(0, interval × c - (now - time of counting))
 
 A state gives back only what it holds: not after it has expired, not if its unit has changed, and a log only if at most 100 entries came later. Otherwise the quota is lost for a while.
 
+**In PostgreSQL** the same rules run as functions in the database, compared with the same models. A strict log holds at most 1,000 requests, as PostgreSQL writes the whole log each time.
+
 **One exception to "a clock that goes back gives nothing":** GCRA keeps one number and does not know the latest time. If the clock goes back between counting and giving back, which are milliseconds apart, a caller can gain at most that step.
 
 It happens at most once per request ID. Until then others may be refused needlessly. If it is lost, quota is wasted. Neither admits too many.
