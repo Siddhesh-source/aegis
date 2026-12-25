@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -112,14 +114,41 @@ func TestDecidingLimit(t *testing.T) {
 	}
 }
 
-func fuzzed(f *testing.F) (*Service, string) {
+// Without an order, the large item would sometimes win over those before it.
+func TestBatchKeepsItsOrder(t *testing.T) {
+	s, _ := real(t)
+	c := &Client{Name: "c", Namespaces: []string{"shop"}}
+	for i := range 50 {
+		var qs []Question
+		who := map[string]string{"t": fmt.Sprint("order", i)}
+		for range 9 {
+			qs = append(qs, Question{Descriptors: who, Cost: 10})
+		}
+		qs = append(qs, Question{Descriptors: who, Cost: 90})
+		all, err := s.batch(t.Context(), arrive("test", trace.SpanContext{}), c, qs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j, o := range all {
+			if o.Err != nil || o.Decision.Allowed != (j < 9) {
+				t.Fatalf("batch %d, item %d: %+v", i, j, o)
+			}
+			if j < 9 && o.Decision.Limits[0].Remaining/10 != int64(9-j) {
+				t.Fatalf("batch %d, item %d was not number %d: %+v", i, j, j, o.Decision)
+			}
+		}
+	}
+}
+
+// real is a service with a Redis.
+func real(f testing.TB) (*Service, string) {
 	b, err := storage.OpenRedis(f.Context(), storage.RedisOptions{Addrs: []string{testenv.Redis(f).Addr}, Pool: 8, Timeout: time.Second})
 	if err != nil {
 		f.Fatal(err)
 	}
 	f.Cleanup(func() { b.Close() })
 	set, err := policy.Parse(strings.NewReader(`{"namespace":"shop","descriptors":{"a":{"type":"address"}},"policies":[
-		{"id":"t","match":{"t":"*"},"algorithm":{"type":"gcra","limit":100,"window":"1s","burst":100},"profile":"standard","accounting":"atomic","on_failure":{"mode":"closed"}},
+		{"id":"t","match":{"t":"*"},"algorithm":{"type":"gcra","limit":100,"window":"1m","burst":100},"profile":"standard","accounting":"atomic","on_failure":{"mode":"closed"}},
 		{"id":"a","match":{"a":"*"},"algorithm":{"type":"sliding_window_log","limit":100,"window":"1s"},"profile":"standard","accounting":"atomic","on_failure":{"mode":"closed"}}]}`))
 	if err != nil {
 		f.Fatal(err)
@@ -132,7 +161,7 @@ func fuzzed(f *testing.F) (*Service, string) {
 }
 
 func FuzzREST(f *testing.F) {
-	s, token := fuzzed(f)
+	s, token := real(f)
 	h := s.REST()
 	f.Add(false, `{"request_id":"x","namespace":"shop","descriptors":{"t":"1","a":"2001:db8::1"},"cost":3}`)
 	f.Add(true, `{"items":[{"descriptors":{"t":"1"}},{"descriptors":{"t":"1"},"cost":-9223372036854775808}]}`)
@@ -163,7 +192,7 @@ func (raw) Unmarshal(b []byte, into any) error { *into.(*[]byte) = b; return nil
 func (raw) Name() string                       { return "proto" }
 
 func FuzzGRPC(f *testing.F) {
-	s, token := fuzzed(f)
+	s, token := real(f)
 	conn := dial(f, s)
 	proto := encoding.GetCodecV2("proto")
 	cost := int64(-1)
