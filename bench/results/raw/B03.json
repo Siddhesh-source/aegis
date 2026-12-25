@@ -1,0 +1,17 @@
+[
+  {
+    "keys": 1000000,
+    "used_memory_after": 110055312,
+    "used_memory_before": 1601080
+  },
+  {
+    "keys": 1000000,
+    "used_memory_after": 110086488,
+    "used_memory_before": 1919688
+  },
+  {
+    "keys": 1000000,
+    "used_memory_after": 110110528,
+    "used_memory_before": 1925984
+  }
+]
