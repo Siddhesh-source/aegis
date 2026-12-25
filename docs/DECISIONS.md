@@ -198,3 +198,9 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Context:** B09 asks for a backend that is not saturated. In a first try with one Redis, three nodes used up its only core, and the ratio was 0.64 to 0.76. That measured Redis.
 **Choice:** B09 uses a cluster with three primaries, for one node and for three. The program reads how busy each primary was and gives no result above 90%. The target stays 0.8.
 **Cost:** it says how nodes scale, not that one Redis can feed three of them. The limit of one Redis is published with the result.
+
+### D-033 · A node has a fixed number of cores
+2026-12-26
+**Context:** trials of B07 gave a P99 between 2 and 50 ms for the same code. The machine without load had no stalls. A node that could use all 16 threads burnt about four cores for 11,000 decisions a second, while a node held to one core made more than that. The rest went into threads that wake each other up.
+**Choice:** the node of B06 and B07 has 4 cores, and so has the load rig. Operators are told to set a CPU limit, which Go follows by itself.
+**Cost:** results are for a node of that size, and say so.

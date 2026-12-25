@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -64,10 +65,12 @@ func run(ctx context.Context) error {
 	rate := flag.Int("rate", 11000, "decisions a second for B06")
 	length := flag.Duration("for", 10*time.Minute, "length of one run of B06")
 	short := flag.Duration("scaling", 20*time.Second, "length of one run of B09")
+	size := flag.Int("size", 4, "GOMAXPROCS of the node in B06")
 	cores := flag.Int("cores", 1, "GOMAXPROCS of each node in B09")
 	machine := flag.String("machine", "", "CPU, cores, memory, system")
 	topology := flag.String("topology", "", "what runs where")
 	flag.Parse()
+	runtime.GOMAXPROCS(4) // more threads than cores in use only wake each other up; see D-033
 
 	var commit string
 	if *machine != "" && *topology != "" {
@@ -99,7 +102,7 @@ func run(ctx context.Context) error {
 		return l, err
 	}
 	r.redis = strings.Split(*single, ",")
-	err = r.with(ctx, 1, 0, func(send sender) error {
+	err = r.with(ctx, 1, *size, func(send sender) error {
 		if _, err := load.Run(ctx, plan(*rate, 10*time.Second), nil, send); err != nil { // warm
 			return err
 		}
@@ -279,10 +282,7 @@ func (r *rig) with(ctx context.Context, n, cores int, f func(sender) error) erro
 	for i := range n {
 		c := exec.CommandContext(ctx, filepath.Join(r.folder, "seki"), "-config", filepath.Join(r.folder, fmt.Sprintf("node%d.json", i)))
 		c.Stderr = os.Stderr
-		c.Env = os.Environ()
-		if cores > 0 {
-			c.Env = append(c.Env, fmt.Sprintf("GOMAXPROCS=%d", cores))
-		}
+		c.Env = append(os.Environ(), fmt.Sprintf("GOMAXPROCS=%d", cores))
 		if err := c.Start(); err != nil {
 			return err
 		}

@@ -118,4 +118,6 @@ One node at a time. A new version reads the state and the policies of the versio
 
 **Rotation needs no restart.** A node reads the clients and the certificates again every second. A file that is wrong is reported and not used. To replace a credential: add the new one, move the client over, remove the old one. Replace files in one step (write, then rename), as Kubernetes does.
 
+**Size.** Give a node a CPU limit, for example 4 cores. Go follows it by itself. A node that may use every thread of a large machine spends much of its time on waking them, and its slowest answers get slower ([D-033](DECISIONS.md)).
+
 **Stopping.** After SIGTERM a node says that it is not ready, waits for `drain`, finishes what it accepted for at most 10 seconds, and exits. Give it `drain` plus 15 seconds.
