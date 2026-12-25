@@ -1,0 +1,135 @@
+# API contract
+
+REST and gRPC offer the same operations. T4 writes them as `api/openapi.yaml` and `api/proto/`, and from then on those files are the contract. Until the first release this page may change.
+
+## 1. Decide
+
+`POST /v1/decisions` · gRPC `aegis.v1.DecisionService/Decide`
+
+```json
+{
+  "request_id": "01JG0Z7Q6N",
+  "descriptors": {"tenant": "t-7", "user": "u-42", "endpoint": "login"},
+  "cost": 1
+}
+```
+
+```json
+{
+  "allowed": false,
+  "limit": 100,
+  "remaining": 0,
+  "retry_after_ms": 2400,
+  "policy_id": "login-limit",
+  "policy_version": 12,
+  "reason": "QUOTA_EXCEEDED",
+  "degraded": false,
+  "limits": [
+    {"policy_id": "tenant-minute", "allowed": true,  "limit": 10000, "remaining": 2500, "retry_after_ms": 0},
+    {"policy_id": "login-limit",   "allowed": false, "limit": 100,   "remaining": 0,    "retry_after_ms": 2400}
+  ]
+}
+```
+
+The top level describes the limit that decides: when refused, the one with the longest wait; when allowed, the one with the least left relative to its limit.
+
+**A refusal is a successful answer** (`200`, gRPC `OK`). Then a `429` from a proxy, or a crash, can never pass for a decision.
+
+| Reason | Allowed | Meaning |
+|---|---|---|
+| `WITHIN_QUOTA` | Yes | Counted |
+| `EXEMPT`, `NO_POLICY` | Yes | Nothing counted |
+| `QUOTA_EXCEEDED` | No | The caller used it up |
+| `CARDINALITY_LIMIT` | No | Too many new keys in this namespace |
+| `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true |
+| `POLICY_STALE` | By failure mode | `degraded` is true |
+
+| Error | HTTP | gRPC |
+|---|---|---|
+| Invalid cost, descriptor or size | 400 | `INVALID_ARGUMENT` |
+| No or wrong credential | 401 | `UNAUTHENTICATED` |
+| Not allowed in this namespace | 403 | `PERMISSION_DENIED` |
+| Request ID used for something else | 409 | `ALREADY_EXISTS` |
+| `OVERLOADED` | 503 | `RESOURCE_EXHAUSTED` |
+| Bug | 500 | `INTERNAL` |
+
+Errors use `application/problem+json` and carry a correlation ID.
+
+## 2. Batch
+
+`POST /v1/decisions:batch`, up to 100 items. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the deadline passes, unfinished items say so.
+
+For several limits that must hold *together*, use one decision with several policies, not a batch.
+
+## 3. Work in progress
+
+| Call | Does |
+|---|---|
+| `POST /v1/leases` | Asks for a place. Answers with an ID, a fencing number and an end |
+| `POST /v1/leases/{id}:renew` | Moves the end. Fails if it has passed |
+| `DELETE /v1/leases/{id}` | Gives it back. Repeating is harmless |
+
+## 4. Policies
+
+```json
+{
+  "id": "login-limit",
+  "match": {"endpoint": "login", "user": "*"},
+  "partition": "user",
+  "algorithm": {"type": "sliding_window_log", "limit": 5, "window": "1m"},
+  "profile": "standard",
+  "accounting": "atomic",
+  "on_failure": {"mode": "local", "share": 0.33}
+}
+```
+
+Unknown fields are errors, so a misspelt limit is not ignored.
+
+| Call | Role |
+|---|---|
+| `POST /v1/policies:validate`, `:simulate` | Editor |
+| `POST /v1/versions` | Editor |
+| `POST /v1/versions/{n}:shadow`, `:canary`, `:activate` | Publisher |
+| `POST /v1/versions:rollback` | Publisher |
+| `GET /v1/versions`, `/v1/propagation` | Viewer |
+| `GET /v1/audit` | Auditor |
+
+Every change names the version it replaces. If that is no longer the active one, it fails, so two people cannot overwrite each other.
+
+`aegisctl` offers the same: `validate`, `plan`, `apply`, `canary`, `rollback`, `status`, `audit`.
+
+## 5. HTTP middleware
+
+It answers `429` for a used-up quota only, and `503` if the failure mode is `closed`.
+
+- `Retry-After` in whole seconds, rounded up.
+- `Cache-Control: no-store`: a `429` must not be cached ([RFC 6585](https://www.rfc-editor.org/rfc/rfc6585)).
+- Optional `RateLimit` and `RateLimit-Policy`, after [revision 12 of the IETF draft](https://www.ietf.org/archive/id/draft-ietf-httpapi-ratelimit-headers-12.txt). It is not a standard. It renamed its parameters between revisions 10 and 12, so the revision is a setting and the default is off.
+- `X-Forwarded-For` is read only from configured proxies, from right to left.
+
+## 6. SDKs
+
+Go, Java, Python and TypeScript, with the same behaviour and one shared set of contract tests:
+
+- typed requests, reused connections, deadlines, cancellation;
+- all three failure modes when no node can be reached;
+- at most one repetition, and only with a request ID;
+- a decision is always returned; it says if it is `degraded`. Only a misuse of the API raises an error.
+
+## 7. Envoy
+
+Aegis serves `ShouldRateLimit` of `envoy.service.ratelimit.v3`. Envoy's domain names a namespace, bound to the client certificate. A descriptor becomes a set of descriptors in Aegis, and `hits_addend` becomes the cost. If any descriptor is over its limit, the answer is `OVER_LIMIT`. T7 pins the protocol version and lists every field that is not supported.
+
+## 8. Limits of a request
+
+| Thing | At most |
+|---|---|
+| Body | 64 KiB; a batch 1 MiB |
+| Descriptors | 16 |
+| Name, value | 64 and 256 bytes |
+| Matching policies | 16 |
+| Request ID | 64 bytes |
+
+## 9. Compatibility
+
+Within `v1`, fields may be added and never change meaning. Clients must ignore unknown fields and treat an unknown reason by its `allowed`. A breaking change is `v2`, and both run for at least six months.

@@ -1,0 +1,86 @@
+# Consistency and failure
+
+What Aegis guarantees, when, and what it does not. A guarantee missing here does not exist.
+
+**An atomic script is not strong consistency.** Redis copies to replicas asynchronously. Its documentation says that acknowledged writes can be lost in a failover, and that `WAIT` does not change that ([replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/), [`WAIT`](https://redis.io/docs/latest/commands/wait/)).
+
+## 1. Profiles
+
+Every policy names one. A combination that the backend cannot honour is **refused when the policy is saved,** never weakened in silence.
+
+| Profile | Backend | Healthy | Primary fails over | Partition | Use for |
+|---|---|---|---|---|---|
+| `standard` | Redis: single, with failover, or cluster | Exact | May lose the last moments | Follows the policy's failure mode | Most limits |
+| `strict` | PostgreSQL with a synchronous standby | Exact | Nothing acknowledged is lost, if only that standby is promoted | **Refuses.** Never decides alone | Hard quotas |
+| `leased` | Either, plus budgets on nodes | Within the stated wider bound | As its backend | Uses what it holds, then follows the failure mode | Hot keys |
+| `regional` | A budget for each region | Total holds; one region may refuse early | As its backend | Uses what the region holds | Several regions |
+
+`strict` accepts only fail closed. Local fallback for a strict policy is a validation error.
+
+**Assumptions of `strict`:** one primary at a time, the old one fenced before promotion, commits that wait for the standby. T3 tests them; without them, the profile promises nothing.
+
+## 2. How many too many
+
+| Situation | Bound |
+|---|---|
+| Healthy, exact algorithm | 0 |
+| Healthy, sliding window counter | [`ALGORITHMS.md`](ALGORITHMS.md) §4 |
+| Redis failover | What was admitted in the lost moments, for each key. Measured in T3 |
+| Redis lost everything | One fresh limit for each key |
+| Local fallback | Sum of the shares given to the nodes and SDKs |
+| Fail open | No bound |
+| Quota leases, limits that refill | `b + r × (T + lease time)` |
+| Quota leases, windows | 0: a lease ends with its window |
+| A change of the policy | The larger of old and new limit, until all nodes have it |
+
+A partition can leave an old Redis primary accepting writes for a while. `min-replicas-to-write` narrows that and does not close it.
+
+## 3. Several limits in one check
+
+| `accounting` | Meaning | Where |
+|---|---|---|
+| `atomic` | One decision; a refusal counts nothing | Redis if all keys are in one hash slot; PostgreSQL always |
+| `compensated` | Counted, then given back. Others may be refused briefly | Redis across slots |
+
+A cluster runs a multi-key script only on keys in one slot. Keys therefore carry a **partition** in braces, usually the tenant: `aegis:{shop:tenant-7}:user:…`. A global limit has a partition of its own, so "tenant and global" cannot be atomic on a cluster. Saving it as `atomic` fails with that reason.
+
+**Cost of the partition:** a huge tenant sits on one Redis node. Leases (T8) are the answer to that.
+
+## 4. Answers that never came
+
+A check timed out. It may or may not have counted.
+
+- **Without a request ID,** SDKs do not repeat a check. They apply the failure mode.
+- **With a request ID,** one repetition within the same deadline is safe. The first decision is kept for 60 seconds in the same partition and returned again.
+- The same ID with another cost, key or policy is an error (`REQUEST_ID_CONFLICT`).
+- After 60 seconds, or if Redis lost the record, a repetition may count twice. That refuses early; it does not admit too many.
+
+## 5. Failures
+
+| Failure | What happens | Answer says |
+|---|---|---|
+| A node dies | Load balancer and SDK use the others | Nothing special |
+| Backend gone or too slow | Breaker opens; each policy's failure mode applies | `degraded: true` |
+| No node reachable | The SDK applies the failure mode | `degraded: true` |
+| Policy store gone | Nodes go on with the last valid snapshot, also after a restart. A policy may set a maximum age, after which its failure mode applies | `degraded: true` once too old |
+| Overload | Bounded queue, then refusal to decide | `OVERLOADED` |
+| Invalid policy | Refused; the active one stays | Validation errors |
+| Region lost | Its budget stays unused until its lease ends, then moves | Other regions may refuse early |
+
+| Failure mode | Does | Risk |
+|---|---|---|
+| `open` | Allows, and records it | Unlimited traffic |
+| `closed` | Does not allow | Refuses good callers |
+| `local` | Applies a set share in memory | Not a global limit, and never reported as one |
+
+**Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Aegis is broken gets `BACKEND_UNAVAILABLE`.
+
+## 6. Leases and clocks
+
+A holder of a lease (quota budget, region share or work in progress) may pause or lose its connection.
+
+- Budgets are **counted when granted.** A crash wastes quota; it cannot create any.
+- The holder starts its timer *before* asking, on its steady clock, and stops a margin early. The authority waits a margin longer. This assumes that clocks run at nearly the same speed (0.1% allowed), not that they agree on the time.
+- Each grant has a rising number (**fencing**). An older number can neither renew nor return anything.
+- After a restart, a node forgets its leases and asks again.
+- A process that freezes and wakes after its lease can still finish the one request it had already allowed. The bound includes that.
