@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package seki.v1;
+
+option go_package = "github.com/Siddhesh-source/seki/sdk/go/sekiv1;sekiv1";
+option java_multiple_files = true;
+option java_package = "io.github.siddheshsource.seki.v1";
+
+// SignalService hears how the services behind the limits are doing. Only
+// credentials with the right to report signals can use it.
+service SignalService {
+  // ReportSignal gives one measurement for an adaptive policy.
+  rpc ReportSignal(ReportSignalRequest) returns (ReportSignalResponse);
+}
+
+message ReportSignalRequest {
+  // Only needed if the credential is good for several namespaces.
+  string namespace = 1;
+  string policy_id = 2;
+  // In the unit of the target of the policy. High is bad.
+  double value = 3;
+}
+
+message ReportSignalResponse {
+  // The part of the limit that can be used now, above 0 and at most 1.
+  double share = 1;
+}

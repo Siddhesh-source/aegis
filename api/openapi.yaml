@@ -122,6 +122,35 @@ paths:
           description: It is free.
           headers: {X-Correlation-Id: {$ref: "#/components/headers/Correlation"}}
         default: {$ref: "#/components/responses/Problem"}
+  /v1/signals:
+    post:
+      operationId: reportSignal
+      summary: Says how the service behind an adaptive limit is doing
+      description: Needs a credential with the right to report signals.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [policy_id, value]
+              properties:
+                namespace: {type: string, description: Only needed if the credential is good for several.}
+                policy_id: {type: string}
+                value: {type: number, minimum: 0, description: "In the unit of the target of the policy. High is bad."}
+      responses:
+        "200":
+          description: The part of the limit that can be used now.
+          headers: {X-Correlation-Id: {$ref: "#/components/headers/Correlation"}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [share]
+                properties:
+                  share: {type: number, minimum: 0, maximum: 1}
+        default: {$ref: "#/components/responses/Problem"}
 components:
   parameters:
     LeaseID: {name: lease_id, in: path, required: true, schema: {type: string}}
