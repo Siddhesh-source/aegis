@@ -1,0 +1,262 @@
+{
+  "regions": "simulated: two nodes on one machine, each with a Redis of its own; the second one reaches the coordinator with a delay",
+  "p99_ms_of_the_slower_region": [
+    1.2630000000000001,
+    2.143,
+    1.871
+  ],
+  "first_seconds": [
+    {
+      "offered": 200,
+      "achieved": 200,
+      "sent": 600,
+      "failed": 0,
+      "failures": {},
+      "admitted": 600,
+      "seconds": 3,
+      "p50_ns": 1583000,
+      "p95_ns": 2431000,
+      "p99_ns": 6591000,
+      "p999_ns": 25779474,
+      "max_ns": 25779474,
+      "late_p99_ns": 1119000,
+      "violations": []
+    },
+    {
+      "offered": 200,
+      "achieved": 200,
+      "sent": 600,
+      "failed": 0,
+      "failures": {},
+      "admitted": 600,
+      "seconds": 3,
+      "p50_ns": 1727000,
+      "p95_ns": 323583000,
+      "p99_ns": 532479000,
+      "p999_ns": 546072850,
+      "max_ns": 546072850,
+      "late_p99_ns": 1167000,
+      "violations": []
+    }
+  ],
+  "runs": [
+    [
+      {
+        "offered": 1000,
+        "achieved": 999.9793209276328,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10.000206795,
+        "p50_ns": 703000,
+        "p95_ns": 999000,
+        "p99_ns": 1215000,
+        "p999_ns": 1631000,
+        "max_ns": 1849971,
+        "late_p99_ns": 423000,
+        "violations": []
+      },
+      {
+        "offered": 1000,
+        "achieved": 1000,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10,
+        "p50_ns": 671000,
+        "p95_ns": 1007000,
+        "p99_ns": 1263000,
+        "p999_ns": 1919000,
+        "max_ns": 2183474,
+        "late_p99_ns": 403000,
+        "violations": []
+      }
+    ],
+    [
+      {
+        "offered": 1000,
+        "achieved": 999.9325905443411,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10.00067414,
+        "p50_ns": 847000,
+        "p95_ns": 1919000,
+        "p99_ns": 2111000,
+        "p999_ns": 2335000,
+        "max_ns": 2733603,
+        "late_p99_ns": 1183000,
+        "violations": []
+      },
+      {
+        "offered": 1000,
+        "achieved": 999.9371918451121,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10.000628121,
+        "p50_ns": 863000,
+        "p95_ns": 1935000,
+        "p99_ns": 2143000,
+        "p999_ns": 2367000,
+        "max_ns": 3284758,
+        "late_p99_ns": 1199000,
+        "violations": []
+      }
+    ],
+    [
+      {
+        "offered": 1000,
+        "achieved": 1000,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10,
+        "p50_ns": 671000,
+        "p95_ns": 1015000,
+        "p99_ns": 1519000,
+        "p999_ns": 1823000,
+        "max_ns": 3199683,
+        "late_p99_ns": 823000,
+        "violations": []
+      },
+      {
+        "offered": 1000,
+        "achieved": 999.9380069433772,
+        "sent": 10000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 10000,
+        "seconds": 10.000619969,
+        "p50_ns": 671000,
+        "p95_ns": 1055000,
+        "p99_ns": 1871000,
+        "p999_ns": 2143000,
+        "max_ns": 3246162,
+        "late_p99_ns": 1167000,
+        "violations": []
+      }
+    ]
+  ],
+  "profiles": [
+    {
+      "name": "strict",
+      "admitted_of_what_the_limit_allows": 0.9895688330476736,
+      "regions": [
+        {
+          "offered": 200,
+          "achieved": 199.89126490875807,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 947,
+          "seconds": 10.005439712,
+          "p50_ns": 7039000,
+          "p95_ns": 14079000,
+          "p99_ns": 22271000,
+          "p999_ns": 36351000,
+          "max_ns": 41702393,
+          "late_p99_ns": 1135000,
+          "violations": []
+        },
+        {
+          "offered": 200,
+          "achieved": 198.00423143715165,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 1250,
+          "seconds": 10.100794238,
+          "p50_ns": 110591000,
+          "p95_ns": 117759000,
+          "p99_ns": 141311000,
+          "p999_ns": 524287000,
+          "max_ns": 524775529,
+          "late_p99_ns": 1167000,
+          "violations": []
+        }
+      ]
+    },
+    {
+      "name": "regional",
+      "admitted_of_what_the_limit_allows": 0.9611207391203499,
+      "regions": [
+        {
+          "offered": 200,
+          "achieved": 199.90532477821344,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 1436,
+          "seconds": 10.004736003,
+          "p50_ns": 1199000,
+          "p95_ns": 14847000,
+          "p99_ns": 48639000,
+          "p999_ns": 84991000,
+          "max_ns": 91190732,
+          "late_p99_ns": 1039000,
+          "violations": []
+        },
+        {
+          "offered": 200,
+          "achieved": 196.4702779935854,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 713,
+          "seconds": 10.179656793,
+          "p50_ns": 1887000,
+          "p95_ns": 215039000,
+          "p99_ns": 262143000,
+          "p999_ns": 323583000,
+          "max_ns": 334197682,
+          "late_p99_ns": 1183000,
+          "violations": []
+        }
+      ]
+    },
+    {
+      "name": "apart",
+      "admitted_of_what_the_limit_allows": 1.8181818181818181,
+      "regions": [
+        {
+          "offered": 200,
+          "achieved": 200,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 2000,
+          "seconds": 10,
+          "p50_ns": 1359000,
+          "p95_ns": 1919000,
+          "p99_ns": 2111000,
+          "p999_ns": 2463000,
+          "max_ns": 2660316,
+          "late_p99_ns": 1151000,
+          "violations": []
+        },
+        {
+          "offered": 200,
+          "achieved": 200,
+          "sent": 2000,
+          "failed": 0,
+          "failures": {},
+          "admitted": 2000,
+          "seconds": 10,
+          "p50_ns": 999000,
+          "p95_ns": 1343000,
+          "p99_ns": 1631000,
+          "p999_ns": 2047000,
+          "max_ns": 2208785,
+          "late_p99_ns": 655000,
+          "violations": []
+        }
+      ]
+    }
+  ]
+}

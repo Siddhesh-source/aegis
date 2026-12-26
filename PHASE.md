@@ -310,7 +310,7 @@ No budget was wasted in this comparison. The memory of refusals does not help he
 
 ## T9: Regions, adaptive limits and fairness
 
-Status: **Planned** · Needs: T8 · Issue: [#9](https://github.com/Siddhesh-source/seki/issues/9)
+Status: **Done** · Needs: T8 · Issue: [#9](https://github.com/Siddhesh-source/seki/issues/9)
 
 Limits across regions and among tenants that compete.
 
@@ -322,14 +322,14 @@ Limits across regions and among tenants that compete.
 
 **Acceptance criteria**
 
-- [ ] Two regions are separated and joined again 50 times. The total stays within its bound, and no budget is used twice.
-- [ ] A region is lost; its budget moves after the lease, within the stated time.
-- [ ] The coordinator fails over without granting twice.
-- [ ] Load swings around the threshold: the limit settles, changes at most once per pause, and never passes its ceiling.
-- [ ] Old or forged signals lead to the safe default.
-- [ ] The reserve of a high class survives a flood of the low one, and the low one gets its minimum.
-- [ ] A simulated second region is called simulated in every report.
-- [ ] Scenarios A12, A14, A15 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] Two regions are separated and joined again 50 times. The total stays within its bound, and no budget is used twice.
+- [x] A region is lost; its budget moves after the lease, within the stated time.
+- [x] The coordinator fails over without granting twice.
+- [x] Load swings around the threshold: the limit settles, changes at most once per pause, and never passes its ceiling.
+- [x] Old or forged signals lead to the safe default.
+- [x] The reserve of a high class survives a flood of the low one, and the low one gets its minimum.
+- [x] A simulated second region is called simulated in every report.
+- [x] Scenarios A12, A14, A15 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
@@ -339,6 +339,22 @@ Limits across regions and among tenants that compete.
 | B20 | `strict_region_over_admission` | ≤ 0 count | Strict profile while regions are cut off and rejoin |
 | B21 | `fairness_index` | ≥ 0.95 ratio | Jain's index over weighted shares, one tenant at 10 times its share |
 | B22 | `adaptive_goodput_gain` | ≥ 1.1 ratio | Against the best fixed limit, downstream capacity falling by half and back |
+
+**Result:** the slowest 1% of regional decisions took [1.87 ms](bench/results/B19.json) in the median run, in the slower region. While regions were cut off 11 times in each run, a strict limit [never gave too much](bench/results/B20.json). With a tenant that asked for ten times its share, the fairness index was [0.99](bench/results/B21.json); [without shares](bench/results/raw/B21.json) it was 0.38. An adaptive limit got [1.36 times](bench/results/B22.json) as much useful work done as the best of eight fixed ones, when its service lost half of its capacity for a third of the time.
+
+**The second region is simulated:** both run on one machine, each with a node and a Redis of its own, and the way from the second one to the coordinator takes 100 ms, there and back. The service in B22 is simulated as well.
+
+What each profile costs, for limits that get twice what they allow ([raw](bench/results/raw/B19.json)):
+
+| Profile | P50 near and far | P99 near and far | Given out of what the limit allows |
+|---|---|---|---|
+| Strict | 7.0 and 110.6 ms | 22.3 and 141.3 ms | 99.0% |
+| Regional | 1.2 and 1.9 ms | 48.6 and 262.1 ms | 96.1% |
+| No coordinator | 1.4 and 1.0 ms | 2.1 and 1.6 ms | 181.8% |
+
+The P99 of the regional profile is higher here than in B19. Here the limits are used up, and a region has to wait for the coordinator when a key is new to it. In B19 there is always enough.
+
+What a lost region held goes to the others after 5 seconds if the limit refills. In a window it stays used until the window ends, because nobody can know what was spent ([`CONSISTENCY.md`](docs/CONSISTENCY.md)).
 
 **Success:** The cost of each choice, in delay, quota used and excess, is a table of measured numbers.
 
