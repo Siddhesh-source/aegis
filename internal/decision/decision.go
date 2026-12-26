@@ -64,6 +64,7 @@ type Limit struct {
 
 // Decision is the answer to a request.
 type Decision struct {
+	Version  int64 // of the policies
 	Allowed  bool
 	Reason   Reason
 	Repeated bool  // this ID was decided before
@@ -79,6 +80,7 @@ type Engine struct {
 	backends map[policy.Profile]storage.Backend
 	local    *resilience.Local
 	fresh    *resilience.Budget // of new keys
+	shadows  chan struct{}      // places for shadow decisions
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -101,7 +103,7 @@ func Offers(backends ...storage.Backend) policy.Backend {
 // backends.
 func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
 	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal),
-		fresh: resilience.NewBudget(p.NewKeys())}
+		fresh: resilience.NewBudget(p.NewKeys()), shadows: make(chan struct{}, maxShadows)}
 	for _, b := range backends {
 		e.backends[b.Profile()] = b
 	}
@@ -129,6 +131,10 @@ type Plan struct {
 	counted []policy.Applied
 	parts   []*part
 	known   Decision // the answer, if nothing has to count
+
+	version int64
+	trial   *Trial // a shadow that decides as well
+	asked   Request
 }
 
 // Decide answers a request. After an error that is not policy.ErrInvalid,
@@ -187,8 +193,7 @@ func (p *Plan) Keys() []string {
 	return keys
 }
 
-// Decide counts. Call it once.
-func (p *Plan) Decide(ctx context.Context) (Decision, error) {
+func (p *Plan) decide(ctx context.Context) (Decision, error) {
 	if len(p.parts) == 0 {
 		return p.known, nil
 	}
