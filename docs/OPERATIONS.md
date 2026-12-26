@@ -87,7 +87,7 @@ One node at a time. A new version reads the state and the policies of the versio
   "policies": ["shop.json", "vault.json"],
   "clients": "clients.json",
   "timeout": "1s",
-  "max_in_flight": 512,
+  "max_in_flight": 1024,
   "drain": "5s",
   "traces": {"endpoint": "collector:4317", "share": 0.01, "slow": "20ms"}
 }
@@ -102,7 +102,7 @@ One node at a time. A new version reads the state and the policies of the versio
 | `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
 | `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start; T6 changes them while running |
-| `max_in_flight` | More are refused as `OVERLOADED`, before any work. A larger number does not decide more, it only lets callers wait longer |
+| `max_in_flight` | More are refused as `OVERLOADED`, before any work. The default is 256 for each core. A larger number does not decide more. It lets callers wait longer, until a busy node takes its own delay for that of its backend. A batch counts with all its items |
 | `namespace_share` | The part of `max_in_flight` that one namespace can use. 1 if there is only one, else 0.5 |
 | `drain` | How long a node says "not ready" before it closes. Longer than the load balancer needs to notice |
 | `traces` | All errors, all slow decisions, all whose caller keeps its trace, and a share of the rest |
