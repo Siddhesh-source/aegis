@@ -1,6 +1,7 @@
 """Lets a test in Go use this SDK: a question on each line, and an answer."""
 
 import json
+import ssl
 import sys
 
 import seki
@@ -25,9 +26,15 @@ def answer(d):
 
 for line in sys.stdin:
     q = json.loads(line)
-    name = (q["url"], q["token"], q["fallback"])
+    name = (q["url"], q["token"], q["fallback"], q["ca"])
     if name not in clients:
-        clients[name] = seki.Client(q["url"], token=q["token"], fallback=FALLBACKS[q["fallback"]](), timeout=q["timeout_ms"] / 1000)
+        clients[name] = seki.Client(
+            q["url"],
+            token=q["token"],
+            fallback=FALLBACKS[q["fallback"]](),
+            timeout=q["timeout_ms"] / 1000,
+            ssl_context=ssl.create_default_context(cadata=q["ca"]) if q["ca"] else None,
+        )
     try:
         if "items" in q:
             out = {"results": [answer(d) for d in clients[name].decide_batch([request(i) for i in q["items"]])]}

@@ -3,12 +3,15 @@ package node_test
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,7 +26,8 @@ type driver struct {
 	out      *json.Decoder
 	url      string
 	fallback string
-	timeout  int // ms
+	timeout  int    // ms
+	ca       string // PEM
 }
 
 // installed builds the package of an SDK and installs it in an empty project.
@@ -69,7 +73,7 @@ func (a answered) reply() reply {
 }
 
 func (d driver) ask(token, name string, q any) (a answered, err error) {
-	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, name: q}); err != nil {
+	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, "ca": d.ca, name: q}); err != nil {
 		return a, err
 	}
 	return a, d.out.Decode(&a)
@@ -114,6 +118,7 @@ func TestSDKs(t *testing.T) {
 			d.url = "http://" + n.REST
 			c.run(t, language, d, tokens)
 			d.repeats(t)
+			d.encrypts(t)
 			d.timeout = 1000
 			q := question{ID: "loss-" + language, Descriptors: map[string]string{"tenant": "large"}}
 			want := map[string][3]bool{"open": {true, true, true}, "closed": {}, "local": {true, true, false}}
@@ -141,6 +146,27 @@ func TestSDKs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// encrypts sends a token only to a node whose certificate it can check.
+func (d driver) encrypts(t *testing.T) {
+	var tokens atomic.Int32
+	node := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer secret" {
+			tokens.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"allowed":true,"reason":"WITHIN_QUOTA"}`))
+	}))
+	node.Config.ErrorLog = log.New(io.Discard, "", 0) // of the client that hangs up
+	node.StartTLS()
+	defer node.Close()
+	d.url = node.URL
+	for i, ca := range []string{"", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: node.Certificate().Raw}))} {
+		d.ca = ca
+		if r, err := d.decide(t.Context(), "secret", question{}); err != nil || r.Degraded != (ca == "") || tokens.Load() != int32(i) {
+			t.Errorf("with the CA %q: %+v %v, and %d tokens arrived", ca, r, err, tokens.Load())
+		}
 	}
 }
 
