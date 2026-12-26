@@ -52,6 +52,7 @@ type Client struct {
 	api      pb.DecisionServiceClient
 	timeout  time.Duration
 	fallback *fallback
+	silence  silence
 }
 
 // bearer is the credential of every call.
@@ -95,7 +96,7 @@ func New(o Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("seki: %w", err)
 	}
-	return &Client{conn, pb.NewDecisionServiceClient(conn), o.Timeout, f}, nil
+	return &Client{conn: conn, api: pb.NewDecisionServiceClient(conn), timeout: o.Timeout, fallback: f, silence: silence{start: time.Now()}}, nil
 }
 
 // Close ends the connections.
@@ -118,8 +119,26 @@ func (c *Client) Decide(ctx context.Context, r Request) (Decision, error) {
 }
 
 // call asks once, and once more if that is safe and the first try failed. Both
-// together take at most the timeout.
+// together take at most the timeout. If nobody has answered for a while, it
+// does not ask at all.
 func (c *Client) call(ctx context.Context, safe bool, ask func(context.Context) error) error {
+	if ctx.Err() == nil && !c.silence.ask() {
+		return errSilence
+	}
+	err := c.try(ctx, safe, ask)
+	switch code := status.Code(err); {
+	case ctx.Err() != nil: // the caller had no time, which says nothing about the nodes
+	case code == codes.Unavailable || code == codes.DeadlineExceeded:
+		c.silence.missed()
+	default:
+		c.silence.heard()
+	}
+	return err
+}
+
+var errSilence = status.Error(codes.Unavailable, "no node has answered for a while")
+
+func (c *Client) try(ctx context.Context, safe bool, ask func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if !safe {

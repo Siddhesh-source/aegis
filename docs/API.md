@@ -151,6 +151,7 @@ Go, Java, Python and TypeScript, with the same behaviour and one shared set of c
 - typed requests, reused connections, deadlines, cancellation;
 - all three failure modes when no node can be reached;
 - at most one repetition, and only with a request ID;
+- after 5 calls in a row without an answer, the fallback decides at once. Each second, one call tries again;
 - a decision is always returned; it says if it is `degraded`. Only a misuse of the API raises an error.
 
 ## 7. Envoy

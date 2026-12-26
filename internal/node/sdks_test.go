@@ -126,6 +126,7 @@ func TestSDKs(t *testing.T) {
 			c.run(t, language, d, tokens)
 			if language != "go" { // sdk/go has such tests of its own, over gRPC
 				d.repeats(t)
+				d.pauses(t)
 				d.encrypts(t)
 			}
 			d.example(t, n, tokens["checkout"], language)
@@ -192,6 +193,38 @@ func (d driver) example(t *testing.T, n *node.Node, token, user string) {
 			t.Errorf("login %d of the example got %d %v", i, r.StatusCode, r.Header)
 		}
 	}
+}
+
+// pauses asks a node that hangs many times, and again when it is well.
+func (d driver) pauses(t *testing.T) {
+	var asked atomic.Int32
+	var well atomic.Bool
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		_, _ = io.Copy(io.Discard, r.Body) // else the end of the connection is not noticed
+		if !well.Load() {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{"allowed":true,"reason":"WITHIN_QUOTA"}`))
+	}))
+	defer node.Close()
+	d.url, d.timeout = node.URL, 200
+	ask := func(degraded bool) {
+		if r, err := d.decide(t.Context(), "", question{}); err != nil || r.Degraded != degraded {
+			t.Errorf("after %d requests: %+v %v", asked.Load(), r, err)
+		}
+	}
+	for range 50 {
+		ask(true)
+	}
+	if n := asked.Load(); n != 5 {
+		t.Errorf("a node that hangs was asked %d times, want 5", n)
+	}
+	well.Store(true)
+	time.Sleep(time.Second)
+	ask(false)
+	ask(false)
 }
 
 // encrypts sends a token only to a node whose certificate it can check.
