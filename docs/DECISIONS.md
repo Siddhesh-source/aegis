@@ -237,3 +237,22 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** the last one. The node says whether the request may create state, and the backend says how much it created, so there is no second round trip. The budget is that of a node: it holds without coordination, and all nodes together allow the sum.
 **Not done:** a shared overflow limit for new callers, as planned before. A flood would use it up at once, so real new callers would be refused all the same, for one more round trip.
 **Cost:** one more command in the script. The budget can be overdrawn by the requests under way, and pays that back.
+
+### D-039 · A node starts without its backend
+2026-12-26
+**Options:** refuse to start until the backend is there; start, and let failure modes decide.
+**Choice:** start, and be ready. Otherwise a node that restarts during an outage is lost as well, and with it every policy that fails `open` or `local`. The gate stays shut until the backend has passed its check, so one that evicts limits is never used. A backend that answers and is set up wrongly keeps the node from starting: waiting would not help.
+**Cost:** a wrong address looks like an outage. The log and `seki_backend_away` say so.
+
+### D-040 · A full node refuses before it does any work
+2026-12-26
+**Context:** at many times the load, the work of saying no takes the time of those who are let in.
+**Choice:** gRPC and REST refuse before they read the request or its credential. Such an answer has no correlation ID, and metrics do not know its namespace. One namespace gets half of the places if there are several.
+**Cost:** a caller without a credential also learns that the node is full.
+
+### D-041 · 64 decisions at once for each core
+2026-12-26
+**Context:** a trial at 10 times the load had 256 for one core. Redis was well, but the node came too late to read its answers within the timeout, took that for an outage, and opened the breaker.
+**Options:** a longer timeout; ignore timeouts while the node is busy; less work at once.
+**Choice:** less work at once. The time in the node is the number of decisions under way divided by those it makes in a second, and that has to stay well below the timeout of the backend. A batch works on 16 items at a time, so that it fits into a small node. All connections are opened before the first request, because a burst that has to open them looks the same.
+**Cost:** a short burst is refused earlier. A slower core needs a smaller number.
