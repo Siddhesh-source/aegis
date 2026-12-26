@@ -104,7 +104,7 @@ func hang(ctx context.Context, o options, rate int, ask func(context.Context, in
 	}
 	out.Recovery = last.Sub(back).Seconds()
 	if out.Load.Failed > 0 {
-		return out, fmt.Errorf("%w: %d of %d", errNoDecision, out.Load.Failed, out.Load.Sent)
+		return out, fmt.Errorf("%w: %d of %d: %v", errNoDecision, out.Load.Failed, out.Load.Sent, out.Load.Failures)
 	}
 	if out.Degraded < out.Hanging/2 || out.Recovery >= (2*o.step-time.Second).Seconds() {
 		return out, fmt.Errorf("redis did not hang, or did not return: %+v", out)
