@@ -100,6 +100,33 @@ func TestRepetition(t *testing.T) {
 	}
 }
 
+// Many calls to a node that hangs cost a few timeouts, not one each.
+func TestPause(t *testing.T) {
+	var well atomic.Bool
+	n := &node{answer: func(ctx context.Context, _ int32) (*pb.DecideResponse, error) {
+		if !well.Load() {
+			<-ctx.Done()
+		}
+		return &pb.DecideResponse{Allowed: true}, ctx.Err()
+	}}
+	c, _ := n.client(t, Closed())
+	for i := range 50 {
+		if d, err := c.Decide(t.Context(), Request{}); err != nil || !d.Degraded {
+			t.Fatalf("call %d: %+v %v", i, d, err)
+		}
+	}
+	if asked := n.asked.Load(); asked != patience {
+		t.Errorf("a node that hangs was asked %d times, want %d", asked, patience)
+	}
+	well.Store(true)
+	time.Sleep(pause)
+	for range 2 {
+		if d, err := c.Decide(t.Context(), Request{}); err != nil || d.Degraded {
+			t.Errorf("after the pause: %+v %v", d, err)
+		}
+	}
+}
+
 func TestCallerGivesUp(t *testing.T) {
 	n := &node{answer: func(ctx context.Context, _ int32) (*pb.DecideResponse, error) { <-ctx.Done(); return nil, ctx.Err() }}
 	c, _ := n.client(t, Open())

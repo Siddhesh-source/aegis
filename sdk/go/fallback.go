@@ -24,10 +24,7 @@ func Closed() Fallback { return Fallback{mode: "closed"} }
 // descriptors. It knows nothing of other clients or of what was used before.
 func Local(limit int64, window time.Duration) Fallback { return Fallback{"local", limit, window} }
 
-const (
-	most  = 10_000      // sets of descriptors that Local remembers
-	pause = time.Second // nobody knows when a node is back
-)
+const most = 10_000 // sets of descriptors that Local remembers
 
 type fallback struct {
 	Fallback
