@@ -49,6 +49,7 @@ func run(ctx context.Context) error {
 	flag.StringVar(&o.container, "container", "seki-bench", "its Docker container, which is paused")
 	flag.IntVar(&o.runs, "runs", 3, "runs of each benchmark")
 	flag.DurationVar(&o.step, "step", 10*time.Second, "length of each part of a run")
+	only := flag.String("only", "", "outages, floods or strangers; empty for all")
 	many := flag.Int("strangers", 5_000_000, "new keys of one namespace")
 	machine := flag.String("machine", "", "CPU, cores, memory, system")
 	topology := flag.String("topology", "", "what runs where")
@@ -70,13 +71,22 @@ func run(ctx context.Context) error {
 		return evidence.Save(evidence.Result{Target: target, Commit: commit, Machine: *machine, Topology: *topology,
 			Command: "go run ./cmd/overload " + strings.Join(os.Args[1:], " "), Offered: offered, Runs: runs}, raw)
 	}
-	if err := outages(ctx, o, save); err != nil {
-		return err
+	for _, part := range []struct {
+		name string
+		run  func() error
+	}{
+		{"outages", func() error { return outages(ctx, o, save) }},
+		{"floods", func() error { return floods(ctx, o, save) }},
+		{"strangers", func() error { return meet(ctx, o, *many, commit) }},
+	} {
+		if *only != "" && *only != part.name {
+			continue
+		}
+		if err := part.run(); err != nil {
+			return fmt.Errorf("%s: %w", part.name, err)
+		}
 	}
-	if err := floods(ctx, o, save); err != nil {
-		return err
-	}
-	return meet(ctx, o, *many, commit)
+	return nil
 }
 
 type saver func(target string, offered float64, runs []float64, raw any) error
