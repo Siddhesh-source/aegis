@@ -21,7 +21,8 @@ var (
 	// counted. The failure mode of each policy applies.
 	ErrAway = errors.New("the backend is away")
 
-	// ErrBusy means that others were first and the time to wait is over.
+	// ErrBusy means that others were first and the time to wait is over, while
+	// the backend answered them all.
 	// Nothing was sent, so nothing has counted. It is not ErrAway: a flood must
 	// not switch a policy to its failure mode.
 	ErrBusy = errors.New("too many requests wait for the backend")
@@ -50,6 +51,7 @@ type Gate struct {
 
 	last    time.Time // the latest answer
 	row     int       // failures since then
+	failed  time.Time // the latest failure
 	silent  time.Time // when the first of them was sent
 	away    bool      //
 	held    bool      // until Release: not even a test
@@ -205,8 +207,11 @@ func (g *Gate) enter(ctx context.Context, namespace string) (test bool, err erro
 	if line.Len() == 0 {
 		g.drop(namespace)
 	}
-	if errors.Is(err, ErrBusy) && g.last.Before(since) {
-		err = ErrAway // not one answer in that time: the backend hangs
+	// The backend is at fault, not a flood, if it gave no answer in that time, or
+	// if calls failed: those sent right after hold their places for up to one
+	// timeout, and this caller waited half of one behind them.
+	if errors.Is(err, ErrBusy) && (g.last.Before(since) || time.Since(g.failed) < g.o.Timeout*3/2) {
+		err = ErrAway
 	}
 	return false, err
 }
@@ -225,8 +230,11 @@ func (g *Gate) leave(how result, test bool, sent time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.running--
-	if how == answered {
+	switch how {
+	case answered:
 		g.last = time.Now()
+	case failed:
+		g.failed = time.Now()
 	}
 	switch {
 	case test:

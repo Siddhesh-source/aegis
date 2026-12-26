@@ -264,3 +264,9 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** 20 failures in a row, and no answer for 100 ms since the first of them was sent. No caller waits longer for it, because every call keeps its own timeout.
 **Cost:** during a real outage, calls are sent for up to 100 ms and not only for one timeout.
 **Open:** the run also had 88 requests without a decision. Its log does not say why, and three repetitions did not show them. The rig now records the reasons.
+
+### D-043 · Whoever waits behind a stall gets the failure mode
+2026-12-26
+**Context:** the second official run of B10 stopped as well. Seconds after Redis had returned, it stalled for a moment, and 29 of 220,000 callers were told `OVERLOADED`. Changes D-035: "nobody got an answer in that time" is not enough, because during a stall a few calls still get one.
+**Choice:** the failure mode also applies to a caller without a place if a call has failed within the last one and a half timeouts, the longest time for which a failure can keep a caller waiting. While the backend answers everything it is sent, a flood still gets `OVERLOADED`.
+**Cost:** whoever can make calls fail and flood a node at the same time reaches the failure mode sooner. The same holds for a cluster of which one primary is lost. For limits that matter, choose `closed`.

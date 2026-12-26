@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -81,6 +82,53 @@ func TestHangingBackend(t *testing.T) {
 		}
 		if f.calls != 0 {
 			t.Errorf("%d calls to a backend that is away", f.calls)
+		}
+	})
+}
+
+// A backend that stalls for some calls and is slow for a moment afterwards
+// leaves callers without a place. That is its fault, so they get the failure
+// mode and not "too many requests".
+func TestWaitingBehindAStall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		o := options
+		o.Places, o.Failures, o.Silence = 64, 20, 100*time.Millisecond
+		g := NewGate(o)
+		stall := time.Now().Add(50 * time.Millisecond)
+		slow, end := stall.Add(40*time.Millisecond), stall.Add(60*time.Millisecond)
+		var calls atomic.Int64
+		f := &fake{do: func(ctx context.Context) error {
+			wait, now := time.Millisecond, time.Now()
+			switch {
+			case now.Before(stall) || !now.Before(end) || calls.Add(1)%8 == 0:
+			case now.Before(slow):
+				wait += slow.Sub(now)
+			default:
+				wait = 15 * time.Millisecond // new connections, all at once
+			}
+			select {
+			case <-time.After(wait):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}}
+		b := g.For("shop", f)
+		var busy, away atomic.Int64
+		var wg sync.WaitGroup
+		for start := time.Now(); time.Since(start) < 200*time.Millisecond; time.Sleep(180 * time.Microsecond) {
+			wg.Go(func() {
+				switch err := ask(t, b); {
+				case errors.Is(err, ErrBusy):
+					busy.Add(1)
+				case errors.Is(err, ErrAway):
+					away.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if busy.Load() > 0 || away.Load() == 0 || g.Away() {
+			t.Errorf("%d are refused and %d get the failure mode, want none and some; away: %v", busy.Load(), away.Load(), g.Away())
 		}
 	})
 }
