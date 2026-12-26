@@ -41,7 +41,7 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
 | `seki_adaptive_limit`, `seki_region_budget` | policy, region |
 
-The rows up to `seki_backend_waiting` exist. The others come with their tickets.
+The rows up to `seki_new_keys_total` exist. The others come with their tickets.
 
 **Never a label:** user, address, key, request ID. The hottest keys are available as hashes from a protected call, in a list of fixed size.
 

@@ -43,7 +43,7 @@ The top level describes the limit that decides: when refused, the one with the l
 | `WITHIN_QUOTA` | Yes | Counted |
 | `EXEMPT`, `NO_POLICY` | Yes | Nothing counted |
 | `QUOTA_EXCEEDED` | No | The caller used it up |
-| `CARDINALITY_LIMIT` (T5) | No | Too many new keys in this namespace |
+| `CARDINALITY_LIMIT` | No | This caller is new, and the namespace has started too many limits. Known callers go on. Nothing counted |
 | `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true. The request may have counted |
 | `POLICY_STALE` (T6) | By failure mode | `degraded` is true |
 
@@ -97,6 +97,8 @@ For several limits that must hold *together*, use one decision with several poli
 ```
 
 Unknown fields are errors, so a misspelt limit is not ignored.
+
+**New keys.** Beside `policies`, a namespace has a budget: `"new_keys": {"limit": 500000, "window": "1h"}`, which is also the default. Each node lets it start so many limits. It bounds the memory that made-up callers can fill.
 
 | Call | Role |
 |---|---|

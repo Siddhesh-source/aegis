@@ -216,4 +216,6 @@ var guards = []guard{
 		"IF NOT may AND NOT", "IF false AND NOT", "TestNewKeys", ""},
 	{"a refusal leaves nothing in PostgreSQL", "internal/algorithm/postgres.sql",
 		"DELETE FROM seki.state s WHERE s.key = ANY (keys) AND s.dies <= now;", "PERFORM seki.forget_1(keys, now);", "TestNewKeys", ""},
+	{"new keys are taken from the budget", decisionFile,
+		"e.fresh.Spend(d.Created)", "_ = d.Created", "TestBudgetOfNewKeys", nodeTests},
 }

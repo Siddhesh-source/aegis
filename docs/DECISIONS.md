@@ -229,3 +229,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 2026-12-26
 **Context:** mode `local` needs the algorithms in memory. The models are already compared with the scripts in tests.
 **Choice:** use them. At most 20,000 keys for each namespace; a new key beyond that is refused. A sliding log becomes a sliding counter, which needs little memory and never allows more. A share of less than one request is refused when the policy is saved, not rounded up.
+
+### D-038 · New keys have a budget in each node
+2026-12-26
+**Context:** whoever can choose descriptor values can create state without end, and Redis must not evict.
+**Options:** count keys in the backend; estimate known keys in the node; ask the backend in the same step whether a key is new.
+**Choice:** the last one. The node says whether the request may create state, and the backend says how much it created, so there is no second round trip. The budget is that of a node: it holds without coordination, and all nodes together allow the sum.
+**Not done:** a shared overflow limit for new callers, as planned before. A flood would use it up at once, so real new callers would be refused all the same, for one more round trip.
+**Cost:** one more command in the script. The budget can be overdrawn by the requests under way, and pays that back.

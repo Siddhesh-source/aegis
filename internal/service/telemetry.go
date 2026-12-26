@@ -42,6 +42,7 @@ type Telemetry struct {
 	seconds   *prometheus.HistogramVec
 	backend   *prometheus.HistogramVec
 	failures  *prometheus.CounterVec
+	newKeys   *prometheus.CounterVec
 
 	log    *slog.Logger
 	lines  lines
@@ -66,9 +67,11 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "Time of one call to a backend.", Buckets: buckets}, []string{"backend", "operation"}),
 		failures: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_backend_errors_total",
 			Help: "Calls to a backend that failed."}, []string{"backend", "operation"}),
+		newKeys: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_new_keys_total",
+			Help: "Limits that started. The budget new_keys bounds them for each node."}, []string{"namespace"}),
 		log: log, traces: traces,
 	}
-	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures,
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {
 		// Its queue has a fixed size. When it is full, traces are dropped, not
@@ -151,6 +154,10 @@ func (t *Telemetry) record(in call, namespace string, seen *trail, out Outcome) 
 	}
 	t.decisions.WithLabelValues(namespace, policy, outcome, reason, strconv.FormatBool(out.Decision.Degraded)).Inc()
 	t.seconds.WithLabelValues(in.from, outcome).Observe(end.Sub(in.start).Seconds())
+
+	if n := out.Decision.Created; n > 0 {
+		t.newKeys.WithLabelValues(namespace).Add(float64(n))
+	}
 
 	broken := out.Err != nil && (out.Err.Code == Unavailable || out.Err.Code == Internal)
 	if broken {

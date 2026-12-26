@@ -36,6 +36,8 @@ flowchart LR
 
 ## What remains
 
+- A flood of made-up callers uses up the budget of new keys, so real new callers of the same namespace are refused until it refills. Known callers and other namespaces are not affected. Only a limit that every request shares, such as one for the credential, keeps the flood itself small.
+- A request with an ID is remembered for a minute. That memory is bounded by the number of requests, not by the budget.
 - A node trusts its files. Whoever can write the file of clients can let anybody in.
 - `/metrics` has no credential. It shows the names of namespaces and policies, but no callers.
 - Someone with full access to Redis can reset limits.

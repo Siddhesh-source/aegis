@@ -89,7 +89,7 @@ One interface, because there are two real backends. Each states what it can do, 
 
 - **Scripts** are called by their hash and sent again if Redis forgot them, which it may at any restart.
 - **Redis must not evict:** `maxmemory-policy noeviction`. Eviction would hand out fresh limits.
-- **New keys are limited** per namespace. Beyond the budget, a *new* caller shares one overflow limit or is refused, as the policy says. Existing keys are never dropped to make room.
+- **New keys are limited** per namespace. Beyond the budget, a *new* caller is refused. Existing keys are never dropped to make room ([D-038](DECISIONS.md)).
 
 ## 5. Scale
 

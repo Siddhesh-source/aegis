@@ -28,6 +28,10 @@ const (
 	Exempt        Reason = "EXEMPT"
 	NoPolicy      Reason = "NO_POLICY"
 
+	// TooManyKeys means that a limit would have to start, and this namespace has
+	// started too many. Callers that are known go on.
+	TooManyKeys Reason = "CARDINALITY_LIMIT"
+
 	// Unavailable means that a backend was away and nobody's quota is known to
 	// be used up. The failure mode decided.
 	Unavailable Reason = "BACKEND_UNAVAILABLE"
@@ -55,6 +59,7 @@ type Limit struct {
 	Reset     time.Duration
 	At        time.Time // when the backend judged it, on its own clock
 	Degraded  bool      // the failure mode of the policy speaks, not its limit
+	New       bool      // it would have to start, and may not
 }
 
 // Decision is the answer to a request.
@@ -64,6 +69,7 @@ type Decision struct {
 	Repeated bool  // this ID was decided before
 	Degraded bool  // at least one limit could not be asked
 	Cause    error // why, for the log
+	Created  int64 // limits that started with this request
 	Limits   []Limit
 }
 
@@ -72,6 +78,7 @@ type Engine struct {
 	policies *policy.Compiled
 	backends map[policy.Profile]storage.Backend
 	local    *resilience.Local
+	fresh    *resilience.Budget // of new keys
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -93,7 +100,8 @@ func Offers(backends ...storage.Backend) policy.Backend {
 // New returns an engine. The policies were compiled against Offers of the same
 // backends.
 func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
-	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal)}
+	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal),
+		fresh: resilience.NewBudget(p.NewKeys())}
 	for _, b := range backends {
 		e.backends[b.Profile()] = b
 	}
@@ -111,6 +119,9 @@ type part struct {
 
 // away reports whether the failure modes decide for this part.
 func (p *part) away() bool { return errors.Is(p.err, resilience.ErrAway) }
+
+// tooNew reports whether a limit of this part would have to start.
+func (p *part) tooNew() bool { return errors.Is(p.err, algorithm.ErrNewKeys) }
 
 // Plan is a request that was checked and has not counted yet.
 type Plan struct {
@@ -182,6 +193,10 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 		return p.known, nil
 	}
 	e, counted, parts := p.engine, p.counted, p.parts
+	wait := e.fresh.Wait()
+	for _, p := range parts {
+		p.request.Known = wait > 0
+	}
 	var wg sync.WaitGroup
 	for _, p := range parts[1:] {
 		wg.Go(func() { p.answer, p.err = p.backend.Decide(ctx, p.request) })
@@ -189,20 +204,37 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 	parts[0].answer, parts[0].err = parts[0].backend.Decide(ctx, parts[0].request)
 	wg.Wait()
 
-	d := Decision{Allowed: true, Reason: WithinQuota, Limits: make([]Limit, len(counted))}
+	d := Decision{Reason: WithinQuota, Limits: make([]Limit, len(counted))}
 	var failed error
+	usedUp, tooNew := false, false
 	for _, p := range parts {
 		if p.away() {
 			d.Degraded, d.Cause = true, errors.Join(d.Cause, p.err)
 			continue
 		}
+		if p.tooNew() {
+			tooNew = true
+			for _, m := range p.members {
+				c := counted[m]
+				d.Limits[m] = Limit{Policy: c.Policy.ID, Rule: c.Rule, Capacity: c.Limit.Capacity(), Retry: wait, At: time.Now(), New: true}
+			}
+			continue
+		}
 		failed = errors.Join(failed, p.err)
-		d.Allowed = d.Allowed && p.err == nil && p.answer.Allowed
+		usedUp = usedUp || p.err == nil && !p.answer.Allowed
 		d.Repeated = d.Repeated || p.answer.Repeated
+		d.Created += p.answer.Created
 	}
-	if !d.Allowed {
+	if d.Created > 0 {
+		e.fresh.Spend(d.Created)
+	}
+	d.Allowed = failed == nil && !usedUp && !tooNew
+	switch {
+	case usedUp:
 		d.Reason = QuotaExceeded
-	} else if d.Degraded {
+	case tooNew:
+		d.Reason = TooManyKeys
+	case d.Degraded:
 		d.Reason = Unavailable
 	}
 	if d.Degraded && failed == nil {
@@ -215,7 +247,7 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 		return Decision{}, failed
 	}
 	for _, p := range parts {
-		if p.away() {
+		if p.err != nil { // filled in already
 			continue
 		}
 		for i, m := range p.members {

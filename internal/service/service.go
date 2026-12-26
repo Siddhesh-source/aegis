@@ -226,7 +226,7 @@ func deciding(d decision.Decision) *decision.Limit {
 	for i := range d.Limits {
 		l := &d.Limits[i]
 		switch {
-		case l.Allowed != d.Allowed, l.Degraded && d.Reason == decision.QuotaExceeded:
+		case l.Allowed != d.Allowed, (l.Degraded || l.New) && d.Reason == decision.QuotaExceeded, l.Degraded && d.Reason == decision.TooManyKeys:
 		case best == nil,
 			!d.Allowed && l.Retry > best.Retry,
 			d.Allowed && float64(l.Remaining)/float64(l.Capacity) < float64(best.Remaining)/float64(best.Capacity):
