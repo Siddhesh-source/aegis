@@ -108,7 +108,7 @@ func TestSDKs(t *testing.T) {
 	c := readContract(t)
 	s := prepare(t, testenv.Redis(t).Addr)
 	tokens := c.clients(s)
-	for _, language := range []string{"python", "typescript"} {
+	for _, language := range []string{"python", "typescript", "java"} {
 		n := s.start()
 		stop := sync.OnceValue(n.Stop)
 		t.Cleanup(func() { _ = stop() }) // a failure is found below
