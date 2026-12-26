@@ -188,6 +188,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err := n.add(work, "redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout)); err != nil {
 			return nil, err
 		}
+		n.tel.Fullness(work, r.Fullness)
 		n.region = lease.NewRegion(r.Client())
 		call := func(ctx context.Context, f func(context.Context) error) error { return n.gates[0].Call(ctx, "", f) }
 		n.shares, n.fair = adaptive.New(r.Client(), call), fair.New(r.Client(), call)

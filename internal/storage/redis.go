@@ -5,8 +5,10 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -72,37 +74,77 @@ func NewRedis(o RedisOptions) (*Redis, error) {
 // It also opens all connections, one after the other. A first burst of
 // requests that has to open them would take its own delay for that of Redis.
 func (r *Redis) Check(ctx context.Context) error {
-	one := func(ctx context.Context, c *redis.Client) error {
-		info, err := c.Info(ctx, "memory").Result()
+	return r.primaries(ctx, func(ctx context.Context, c *redis.Client) error {
+		info, err := memory(ctx, c)
 		if err != nil {
-			return fmt.Errorf("redis: %w", err)
+			return err
 		}
-		for line := range strings.Lines(info) {
-			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "maxmemory_policy:"); ok {
-				if v != "noeviction" {
-					return fmt.Errorf("%w: maxmemory-policy is %s, so Redis may forget limits; set it to noeviction", ErrUnsafe, v)
-				}
-				return connect(ctx, c)
+		switch v, ok := info["maxmemory_policy"]; {
+		case !ok:
+			return fmt.Errorf("%w: Redis does not tell its maxmemory-policy", ErrUnsafe)
+		case v != "noeviction":
+			return fmt.Errorf("%w: maxmemory-policy is %s, so Redis may forget limits; set it to noeviction", ErrUnsafe, v)
+		}
+		return connect(ctx, c)
+	})
+}
+
+func memory(ctx context.Context, c *redis.Client) (map[string]string, error) {
+	text, err := c.Info(ctx, "memory").Result()
+	if err != nil {
+		return nil, fmt.Errorf("redis: %w", err)
+	}
+	info := map[string]string{}
+	for line := range strings.Lines(text) {
+		if name, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok {
+			info[name] = v
+		}
+	}
+	return info, nil
+}
+
+// Fullness is the part of its memory that the fullest primary uses. At 1, no
+// limit can start any more.
+func (r *Redis) Fullness(ctx context.Context) (fullest float64, err error) {
+	var mu sync.Mutex
+	err = r.primaries(ctx, func(ctx context.Context, c *redis.Client) error {
+		info, err := memory(ctx, c)
+		if err != nil {
+			return err
+		}
+		used, err := strconv.ParseFloat(info["used_memory"], 64)
+		if err != nil {
+			return fmt.Errorf("redis: used_memory: %w", err)
+		}
+		most, _ := strconv.ParseFloat(info["maxmemory"], 64)
+		if most == 0 { // no limit of its own: then that of the machine
+			if most, err = strconv.ParseFloat(info["total_system_memory"], 64); err != nil {
+				return fmt.Errorf("redis: total_system_memory: %w", err)
 			}
 		}
-		return fmt.Errorf("%w: Redis does not tell its maxmemory-policy", ErrUnsafe)
-	}
+		mu.Lock()
+		defer mu.Unlock()
+		fullest = max(fullest, used/most)
+		return nil
+	})
+	return fullest, err
+}
+
+// primaries does something with each of them, in a cluster at the same time.
+func (r *Redis) primaries(ctx context.Context, do func(context.Context, *redis.Client) error) error {
 	switch c := r.client.(type) {
 	case *redis.ClusterClient:
-		var mu sync.Mutex
-		checked := 0
+		var checked atomic.Int64
 		err := c.ForEachMaster(ctx, func(ctx context.Context, c *redis.Client) error {
-			mu.Lock()
-			checked++
-			mu.Unlock()
-			return one(ctx, c)
+			checked.Add(1)
+			return do(ctx, c)
 		})
-		if err == nil && checked == 0 {
+		if err == nil && checked.Load() == 0 {
 			err = errors.New("redis: the cluster has no primaries")
 		}
 		return err
 	case *redis.Client:
-		return one(ctx, c)
+		return do(ctx, c)
 	}
 	return fmt.Errorf("redis: unexpected client %T", r.client)
 }

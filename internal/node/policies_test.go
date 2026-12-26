@@ -81,6 +81,10 @@ func TestPoliciesFromTheStore(t *testing.T) {
 		t.Errorf("after the rollback: %+v", d)
 	}
 
+	if want := fmt.Sprintf(`seki_policy_revision{namespace="shop"} %d`, at); !strings.Contains(metrics(t, n), want) {
+		t.Errorf("the metrics do not say %s", want)
+	}
+
 	db.Cut(t)
 	if d := ask("carol"); !d.Allowed || d.Version != 3 || d.Degraded {
 		t.Errorf("without the store: %+v", d)

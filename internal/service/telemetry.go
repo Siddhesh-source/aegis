@@ -50,6 +50,8 @@ type Telemetry struct {
 	hot       *prometheus.CounterVec
 	adaptive  *prometheus.GaugeVec
 	leases    *prometheus.CounterVec
+	revisions *prometheus.GaugeVec
+	fullness  prometheus.Gauge
 
 	log    *slog.Logger
 	lines  lines
@@ -84,10 +86,14 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "The part of an adaptive limit that this node used last."}, []string{"namespace", "policy"}),
 		leases: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_lease_requests_total",
 			Help: "What was done with places for work in progress. An outcome other than done is an error."}, []string{"namespace", "operation", "outcome"}),
+		revisions: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "seki_policy_revision",
+			Help: "The change of the policies that this node has put into force last."}, []string{"namespace"}),
+		fullness: prometheus.NewGauge(prometheus.GaugeOpts{Name: "seki_backend_memory_ratio",
+			Help: "The part of its memory that the fullest primary of Redis uses.", ConstLabels: prometheus.Labels{"backend": "redis"}}),
 		log: log, traces: traces,
 	}
 	t.shed = t.decisions.WithLabelValues("", "", "error", string(Overloaded), "false")
-	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot, t.adaptive, t.leases,
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot, t.adaptive, t.leases, t.revisions,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {
 		// Its queue has a fixed size. When it is full, traces are dropped, not
@@ -119,6 +125,31 @@ func (t *Telemetry) Shadow(namespace string) func(enforced, hypothetical decisio
 func (t *Telemetry) PolicyAge(now func() time.Duration) {
 	t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "seki_policy_age_seconds",
 		Help: "Time since the control plane confirmed the policies, for the namespace that waits longest."}, func() float64 { return now().Seconds() }))
+}
+
+// Revision shows which change of the policies runs here.
+func (t *Telemetry) Revision(namespace string, n int64) {
+	t.revisions.WithLabelValues(namespace).Set(float64(n))
+}
+
+// Fullness shows how full Redis is. ask is asked four times a minute until
+// ctx ends; without an answer, the last one stays.
+func (t *Telemetry) Fullness(ctx context.Context, ask func(context.Context) (float64, error)) {
+	t.registry.MustRegister(t.fullness)
+	go func() {
+		for {
+			limited, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if v, err := ask(limited); err == nil {
+				t.fullness.Set(v)
+			}
+			cancel()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(15 * time.Second):
+			}
+		}
+	}()
 }
 
 // running shows how many decisions are under way.

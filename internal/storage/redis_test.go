@@ -30,3 +30,24 @@ func TestCheckOpensAllConnections(t *testing.T) {
 		t.Errorf("%d connections are open, want %d", n, pool)
 	}
 }
+
+// Fullness is of the memory that Redis may use.
+func TestFullness(t *testing.T) {
+	b := testenv.Redis(t)
+	r, err := storage.OpenRedis(t.Context(), storage.RedisOptions{Addrs: []string{b.Addr}, Pool: 2, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if v, err := r.Fullness(t.Context()); err != nil || v <= 0 || v > .05 {
+		t.Errorf("of the whole machine: %v %v", v, err)
+	}
+	b.Config(t, "maxmemory", "4mb")
+	if v, err := r.Fullness(t.Context()); err != nil || v < .1 || v > 1 {
+		t.Errorf("of 4 MB: %v %v", v, err)
+	}
+	b.Cut(t)
+	if _, err := r.Fullness(t.Context()); err == nil {
+		t.Error("an answer from nowhere")
+	}
+}
