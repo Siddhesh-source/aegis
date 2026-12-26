@@ -1,0 +1,15 @@
+{
+  "target": "B14",
+  "commit": "608803250c7af2ed5fa57384bea6c1d62a13f07b",
+  "date": "2026-12-26",
+  "machine": "AMD Ryzen 7 7435HS, 8 cores, 16 threads, 11.7 GB for WSL2, Ubuntu 24.04",
+  "topology": "All on one machine over loopback, gRPC without TLS, load rig with 4 threads, 1 node with 4 threads, 1 Redis 8.12.2 without persistence",
+  "command": "go run ./cmd/clients -redis 127.0.0.1:6390 -runs 3 -machine AMD Ryzen 7 7435HS, 8 cores, 16 threads, 11.7 GB for WSL2, Ubuntu 24.04 -topology All on one machine over loopback, gRPC without TLS, load rig with 4 threads, 1 node with 4 threads, 1 Redis 8.12.2 without persistence",
+  "offered": 2000,
+  "runs": [
+    -0.005351999999999801,
+    0.04424400000000017,
+    0.06836900000000012
+  ],
+  "raw": "bench/results/raw/B14.json"
+}

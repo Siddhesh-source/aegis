@@ -244,14 +244,14 @@ Four languages and a gateway, one behaviour.
 
 **Acceptance criteria**
 
-- [ ] The same contract cases pass in all four languages against a real node.
-- [ ] Each SDK is installed from its built package in an empty project.
-- [ ] Each SDK survives the loss of all nodes with each failure mode.
-- [ ] A real Envoy enforces a limit through Seki, with weights and nested descriptors.
-- [ ] A forged `X-Forwarded-For` changes nothing.
-- [ ] `429` carries `Retry-After` and is never cacheable.
-- [ ] Unsupported fields of Envoy are listed, and refused or ignored as documented.
-- [ ] Scenarios A18 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] The same contract cases pass in all four languages against a real node.
+- [x] Each SDK is installed from its built package in an empty project.
+- [x] Each SDK survives the loss of all nodes with each failure mode.
+- [x] A real Envoy enforces a limit through Seki, with weights and nested descriptors.
+- [x] A forged `X-Forwarded-For` changes nothing.
+- [x] `429` carries `Retry-After` and is never cacheable.
+- [x] Unsupported fields of Envoy are listed, and refused or ignored as documented.
+- [x] Scenarios A18 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
@@ -261,6 +261,8 @@ Four languages and a gateway, one behaviour.
 | B15 | `batch_speedup` | ≥ 5 ratio | 100 decisions in one batch against 100 calls in a row |
 
 **Success:** A developer who has never seen Seki protects an endpoint in 15 minutes with the guide. Tried with one person for each language.
+
+**Open:** nobody new has tried the [guide](docs/GUIDE.md) yet. It needs one person for each language.
 
 ## T8: Hot keys, leases and work in progress
 
