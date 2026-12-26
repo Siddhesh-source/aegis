@@ -50,7 +50,7 @@ func survive(ctx context.Context, o options, run int) (c chaos, err error) {
 	const nodes = 3
 	var wires [nodes]*rig.Wire
 	for i := range wires {
-		if wires[i], err = rig.NewWire(ctx, o.redis); err != nil {
+		if wires[i], err = rig.NewWire(ctx, o.redis, 0); err != nil {
 			return c, err
 		}
 	}
