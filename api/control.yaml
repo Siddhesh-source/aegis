@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: Seki control plane
+  version: v1
+  description: |
+    Who may change which policies, and what they did. docs/API.md §4 explains it.
+
+    Every change names the revision that it replaces. If somebody else was faster, it fails.
+  license: {name: MIT, url: "https://github.com/Siddhesh-source/seki/blob/main/LICENSE"}
+security:
+  - token: []
+paths:
+  /v1/policies:validate:
+    post:
+      operationId: validate
+      summary: Checks policies as the nodes will. Needs the role editor
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/Policies"}}}
+      responses:
+        "200":
+          description: The problems, all at once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid, problems]
+                properties:
+                  valid: {type: boolean}
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, text]
+                      properties:
+                        policy: {type: string}
+                        code: {type: string}
+                        text: {type: string}
+        default: {$ref: "#/components/responses/Problem"}
+  /v1/changes:
+    post:
+      operationId: change
+      summary: Changes a namespace. Needs the role editor to save, and publisher for all else
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [namespace, replaces, action, reason]
+              properties:
+                namespace: {type: string}
+                replaces: {type: integer, format: int64, description: The revision that you have seen. 0 for a new namespace.}
+                action: {type: string, enum: [save, shadow, canary, activate, withdraw, rollback]}
+                reason: {type: string, minLength: 1, maxLength: 1000}
+                version: {type: integer, format: int64, description: What the action is about. Not to save.}
+                by: {type: string, description: The descriptor that a canary goes by.}
+                share: {type: integer, minimum: 1, maximum: 10000, description: "Of 10,000 values, for a canary."}
+                policies: {$ref: "#/components/schemas/Policies"}
+      responses:
+        "200":
+          description: What the namespace runs now
+          content: {application/json: {schema: {$ref: "#/components/schemas/State"}}}
+        default: {$ref: "#/components/responses/Problem"}
+    get:
+      operationId: history
+      summary: The audit log, newest first, 100 at a time. Needs the role auditor
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+        - {name: before, in: query, description: Only older revisions., schema: {type: integer, format: int64}}
+      responses:
+        "200":
+          description: Changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes]
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/State"
+                        - type: object
+                          required: [action, version, actor, reason, at]
+                          properties:
+                            action: {type: string}
+                            version: {type: integer, format: int64}
+                            actor: {type: string}
+                            reason: {type: string}
+                            at: {type: string, format: date-time}
+        default: {$ref: "#/components/responses/Problem"}
+  /v1/status:
+    get:
+      operationId: status
+      summary: What a namespace should run, and what each node runs. Any role will do
+      parameters: [{$ref: "#/components/parameters/Namespace"}]
+      responses:
+        "200":
+          description: The state, and the nodes of the last minute
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/State"
+                  - type: object
+                    required: [nodes]
+                    properties:
+                      nodes:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, revision, at]
+                          properties:
+                            name: {type: string}
+                            revision: {type: integer, format: int64}
+                            problem: {type: string, description: Why it does not run the newest revision.}
+                            at: {type: string, format: date-time}
+        default: {$ref: "#/components/responses/Problem"}
+  /v1/versions/{version}:
+    get:
+      operationId: version
+      summary: The policies of a version, as they were saved. Any role will do
+      parameters:
+        - {name: version, in: path, required: true, schema: {type: integer, format: int64}}
+        - $ref: "#/components/parameters/Namespace"
+      responses:
+        "200":
+          description: Policies
+          content: {application/json: {schema: {$ref: "#/components/schemas/Policies"}}}
+        default: {$ref: "#/components/responses/Problem"}
+components:
+  securitySchemes:
+    token: {type: http, scheme: bearer}
+  parameters:
+    Namespace: {name: namespace, in: query, required: true, schema: {type: string}}
+  responses:
+    Problem:
+      description: Nothing has changed
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [type, title, status, code, detail, correlation_id]
+            properties:
+              type: {type: string}
+              title: {type: string}
+              status: {type: integer}
+              code: {type: string, enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UNAVAILABLE]}
+              detail: {type: string}
+              correlation_id: {type: string}
+  schemas:
+    Policies:
+      type: object
+      required: [namespace, policies]
+      description: One namespace, as docs/API.md §4 describes it.
+      properties:
+        namespace: {type: string}
+        policies: {type: array, items: {type: object}}
+    State:
+      type: object
+      required: [namespace, revision, latest, active]
+      properties:
+        namespace: {type: string}
+        revision: {type: integer, format: int64, description: Counts the changes.}
+        latest: {type: integer, format: int64, description: The newest version.}
+        active: {type: integer, format: int64, description: 0 for none.}
+        trial: {type: integer, format: int64}
+        shadow: {type: boolean, description: The trial refuses nobody.}
+        by: {type: string}
+        share: {type: integer}

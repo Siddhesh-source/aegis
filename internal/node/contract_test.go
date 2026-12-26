@@ -83,7 +83,7 @@ func TestContract(t *testing.T) {
 	s.json("clients.json", object{"clients": entries})
 	n := s.running()
 	web := overREST(t, n, nil)
-	web.check = follows(t)
+	web.check = follows(t, "openapi.yaml")
 	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil)} {
 		t.Run(name, func(t *testing.T) {
 			var c contract // with values of its own
@@ -121,9 +121,9 @@ func TestContract(t *testing.T) {
 	}
 }
 
-// follows checks every exchange against api/openapi.yaml.
-func follows(t *testing.T) func(*http.Request, []byte, int, http.Header, []byte) {
-	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+// follows checks every exchange against api/openapi.yaml, or another contract.
+func follows(t *testing.T, contract string) func(*http.Request, []byte, int, http.Header, []byte) {
+	doc, err := openapi3.NewLoader().LoadFromFile("../../api/" + contract)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func follows(t *testing.T) func(*http.Request, []byte, int, http.Header, []byte)
 		in := &openapi3filter.RequestValidationInput{Request: r, PathParams: params, Route: route,
 			Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc}}
 		// In a batch, a bad item gets an error of its own.
-		single := r.URL.Path == "/v1/decisions"
+		single := r.URL.Path != "/v1/decisions:batch"
 		if err := openapi3filter.ValidateRequest(t.Context(), in); err != nil && status == http.StatusOK && single {
 			t.Errorf("answered a request that the contract forbids: %v", err)
 		}

@@ -22,6 +22,7 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
+	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/service"
 	"github.com/Siddhesh-source/seki/internal/storage"
@@ -34,7 +35,7 @@ const (
 
 // Node is one running server.
 type Node struct {
-	REST, GRPC, Admin string // where it listens
+	REST, GRPC, Admin, Control string // where it listens
 
 	log      *slog.Logger
 	drain    time.Duration
@@ -43,6 +44,8 @@ type Node struct {
 	grpc     *grpc.Server
 	health   *health.Server
 	admin    *http.Server
+	api      *control.API // for operators, or nil
+	control  *http.Server
 	tel      *service.Telemetry
 	backends []storage.Backend
 	gates    []*resilience.Gate // one for each backend
@@ -55,7 +58,7 @@ type Node struct {
 // Start opens everything and begins to answer. The exporter of traces is only
 // for tests; nil means the one in the configuration.
 func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExporter) (_ *Node, err error) {
-	n := &Node{log: log, drain: time.Duration(c.Drain), failed: make(chan error, 3)}
+	n := &Node{log: log, drain: time.Duration(c.Drain), failed: make(chan error, 4)}
 	work, stop := context.WithCancel(context.WithoutCancel(ctx))
 	n.stop = stop
 	defer func() {
@@ -104,6 +107,19 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 		return nil
 	}}
 	groups := []*watched{clients}
+	if c.Control != nil && c.Control.Listen != "" {
+		n.api = &control.API{Log: log, Compile: func(s *policy.Set) []policy.Problem {
+			_, problems := policy.Compile(s, decision.Offers(n.backends...), n.key)
+			return problems
+		}}
+		groups = append(groups, &watched{what: "operators", paths: []string{c.Control.Operators}, use: func(b [][]byte) error {
+			all, err := control.ParseOperators(b[0])
+			if err == nil {
+				n.api.SetOperators(all)
+			}
+			return err
+		}})
+	}
 	id := &identity{}
 	if c.TLS != nil {
 		paths := []string{c.TLS.Certificate, c.TLS.Key}
@@ -270,6 +286,21 @@ func (n *Node) listen(ctx context.Context, c *Config, svc *service.Service, id *
 		return err
 	}
 
+	if n.api != nil {
+		l, err := at(c.Control.Listen, &n.Control)
+		if err != nil {
+			return err
+		}
+		n.api.Store = n.store
+		n.control = server(n.api.Handler(), 5*time.Second)
+		serve := func() error { return n.control.Serve(l) }
+		if c.TLS != nil {
+			n.control.TLSConfig = id.config()
+			serve = func() error { return n.control.ServeTLS(l, "", "") }
+		}
+		go func() { n.failed <- serve() }()
+	}
+
 	n.rest = server(svc.REST(), time.Duration(c.Timeout))
 	o := []grpc.ServerOption{
 		grpc.InTapHandle(svc.Tap), grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(256), grpc.MaxHeaderListSize(16 << 10),
@@ -343,6 +374,9 @@ func (n *Node) Stop() error {
 		n.grpc.GracefulStop()
 	}()
 	err := n.rest.Shutdown(ctx)
+	if n.control != nil {
+		err = errors.Join(err, n.control.Shutdown(ctx))
+	}
 	select {
 	case <-over:
 	case <-ctx.Done():
