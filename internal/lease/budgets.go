@@ -21,6 +21,7 @@ const (
 	// margin is how much earlier a node stops, for a clock that runs slower
 	// than that of the backend.
 	margin = Time/500 + time.Millisecond
+	pause  = 20 * time.Millisecond // while a limit that is used up fills again
 
 	beat = Time / 10 // between two looks at what is left over
 	most = 10_000    // budgets on one node; further keys are asked for one by one
@@ -45,6 +46,11 @@ type budget struct {
 	answer  algorithm.Answer
 	backend storage.Backend
 	asking  *question // a grant that is under way, or nil
+
+	// While tokens collect, whoever costs least or more is refused.
+	no           algorithm.Answer
+	least        int64
+	asked, until time.Time
 }
 
 type question struct {

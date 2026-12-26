@@ -3,6 +3,7 @@ package lease
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -172,5 +173,35 @@ func TestGiveBack(t *testing.T) {
 	cold := hot("cold", hour, 1, resilience.Hot-1)
 	if ask(t, b.For(r), q).Budget != 0 || ask(t, b.For(r), cold).Budget != 0 {
 		t.Error("a budget paid for a request that the backend has to see")
+	}
+}
+
+// A key that gets more than its limit costs few calls, and still gets all that
+// its limit allows.
+func TestTokensCollect(t *testing.T) {
+	r, b := server(t), NewBudgets()
+	refills := algorithm.Limit{Kind: algorithm.TokenBucket, Count: 1000, Period: 1e6, Burst: 100}
+	var allowed, all atomic.Int64
+	var wg sync.WaitGroup
+	start := time.Now()
+	for range 8 {
+		wg.Go(func() {
+			for ; time.Since(start) < time.Second; time.Sleep(time.Millisecond) {
+				a := ask(t, b.For(r), hot("collect", refills, 1, 3000))
+				all.Add(1)
+				if a.Allowed {
+					allowed.Add(1)
+				} else if d := a.Limits[0]; d.Retry < 1 || d.Retry > d.Reset {
+					t.Errorf("a refusal says %+v", d)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if may := 100 + 1000*time.Since(start).Seconds(); float64(allowed.Load()) < .85*may || float64(allowed.Load()) > may {
+		t.Errorf("%d of %.0f were let through", allowed.Load(), may)
+	}
+	if int64(r.asked)*5 > all.Load() {
+		t.Errorf("%d calls for %d decisions", r.asked, all.Load())
 	}
 }

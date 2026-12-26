@@ -93,6 +93,7 @@ A holder of a lease (quota budget, region share or work in progress) may pause o
 
 - Budgets are **counted when granted.** A crash wastes quota; it cannot create any.
 - A budget lasts 1 second, or until its window ends. A node asks for what it needs in that time, at most half of the limit. What it has not used for 0.3 seconds goes back.
+- When a hot key has nearly used up a limit that refills, a node lets tokens collect for up to 20 ms, and never longer than a quarter of the time that the limit takes to fill. It refuses meanwhile. The tokens are not lost: the next budget is larger.
 - The holder starts its timer *before* asking, on its steady clock, and stops a margin early. The authority waits a margin longer. This assumes that clocks run at nearly the same speed (0.1% allowed), not that they agree on the time.
 - Each budget has a name of its own, which the backend forgets when the budget ends. After that nobody can return it ([D-053](DECISIONS.md)). It is never renewed: a node asks for another one.
 - A place for work in progress has a rising number (**fencing**), because other systems have to compare holders.
