@@ -201,7 +201,7 @@ func TestCommitSize(t *testing.T) {
 	}{
 		{map[string]string{"a.go": lines(120), "b.go": lines(80)}, false},
 		{map[string]string{"c.go": lines(120), "d.go": lines(81)}, true},
-		{map[string]string{"e.pb.go": lines(900), "go.sum": lines(900), "bench/results/B01.json": lines(900)}, false},
+		{map[string]string{"e.pb.go": lines(900), "go.sum": lines(900), "sdk/package-lock.json": lines(900), "bench/results/B01.json": lines(900)}, false},
 	} {
 		for name, text := range c.files {
 			write(t, root, name, text)
