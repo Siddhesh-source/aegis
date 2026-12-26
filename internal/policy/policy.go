@@ -55,6 +55,7 @@ type Policy struct {
 	Profile    Profile    `json:"profile"`
 	Accounting Accounting `json:"accounting"`
 	OnFailure  OnFailure  `json:"on_failure"`
+	Adaptive   *Adaptive  `json:"adaptive,omitempty"`
 }
 
 // Rule replaces the numbers of its policy for some requests, or exempts them.

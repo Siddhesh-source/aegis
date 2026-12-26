@@ -115,6 +115,7 @@ func Compile(s *Set, b Backend, secret []byte) (*Compiled, []Problem) {
 		seen[p.ID] = true
 		c.policies = append(c.policies, compiled{p, s.rules(p, bad)})
 		p.guarantees(b, bad)
+		p.checkAdaptive(c.policies[i].rules, bad)
 	}
 	c.together(b, report)
 	if len(s.Places) > 0 && !b.Places {
