@@ -19,6 +19,7 @@ func TestMessages(t *testing.T) {
 		"feat: add the script.":                               "type(scope)",
 		"feature: add the script":                             "type(scope)",
 		"feat: " + strings.Repeat("a", 70):                    "72 characters",
+		"feat: " + strings.Repeat("a", 60) + " (#12345)":      "",
 		"feat: add\nmore":                                     "no empty line",
 		"feat: add\n\nCo-Authored-By: Claude <a@b.example>":   "AI tool",
 		"feat: add\n\nGenerated with [Claude Code](x)":        "AI tool",
@@ -36,6 +37,8 @@ func TestProposals(t *testing.T) {
 		{"feat/5-new-keys", "main", "Part of #5.", ""},
 		{"feat/5-share", "feat/5-new-keys", "Part of #5.\n\nStacked on #26", ""},
 		{"feat/5-share", "feat/5-new-keys", "Part of #5.", "Stacked on"},
+		{"feat/5-share", "ticket/5-resilience", "Part of #5.", ""},
+		{"ticket/5-resilience", "main", "Closes #5.", ""},
 		{"feat/5-new-keys", "main", "Part of #55.", "issue #5"},
 		{"feat/new-keys", "main", "Part of #5.", "branch"},
 		{"feature/5-new-keys", "main", "Part of #5.", "branch"},
@@ -232,10 +235,23 @@ func TestPullRequestSize(t *testing.T) {
 	commit("b.go", 50)
 	commit("bench/results/B01.json", 900)
 	for i, large := range []bool{false, true} {
-		if p, err := checkPullRequest(root, "base...HEAD"); err != nil || (len(p) > 0) != large {
+		if p, err := checkPullRequest(root, "base...HEAD", "feat/1-x"); err != nil || (len(p) > 0) != large {
 			t.Errorf("got %q %v, want a problem: %v", p, err, large)
 		}
 		commit("c.go", i+1)
+	}
+
+	git("tag", "slices")
+	write(t, root, "d.go", strings.Repeat("x\n", 300))
+	git("add", ".")
+	git("commit", "-q", "-m", "feat: add d (#7)")
+	if p, err := checkSize(root, "HEAD"); err != nil || p != "" {
+		t.Errorf("a squashed pull request: got %q %v", p, err)
+	}
+	for commits, want := range map[string]int{"slices...HEAD": 0, "slices~1...HEAD": 1} {
+		if p, err := checkPullRequest(root, commits, "ticket/1-x"); err != nil || len(p) != want {
+			t.Errorf("a ticket with %s: got %q %v, want %d problems", commits, p, err, want)
+		}
 	}
 }
 

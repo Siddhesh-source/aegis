@@ -58,9 +58,10 @@ Binding for everyone who changes this repository, people and tools alike. **Chec
 4. **Checked:** branches are `type/issue-short-name`, for example `feat/2-gcra-script`, and the pull request names that issue.
 5. **Checked:** `main` changes only by pull request with green CI, and every pull request is squashed into one commit there. A branch may have as many commits as the work needs; they stay readable in the pull request. CI runs on pull requests only: a branch must be up to date with `main` before the merge, so running it again on `main` would repeat the same check. No force push to `main`.
 6. Every pull request is one piece of work, reviewed in under an hour: best below 200 changed lines. **Checked:** at most 400, added and removed, without generated files and results. Larger work comes as several, each complete: a refactoring first, then thin slices. It closes a ticket only when the ticket is done.
-7. Work that needs an unmerged branch is stacked on it: its pull request goes into that branch. **Checked:** it has a line `Stacked on #number`, and passes every check. Merge from the bottom, never into the parent branch. Then move the next one to `main`: `git rebase --onto main <old parent>`.
-8. No secrets, no `.env`, no personal paths.
-9. Nothing on AWS may cost money ([D-014](docs/DECISIONS.md)). Creating anything there needs the owner's approval.
+7. A ticket has a branch of its own, `ticket/6-control-plane`. Slices are pull requests into it, squashed. Work that needs an unmerged slice is stacked: its pull request goes into that slice. **Checked:** then it has a line `Stacked on #number`. Merge from the bottom, and rebase the next one onto the ticket branch. Work outside a ticket, up to 400 lines, goes into `main` directly.
+8. CI runs when it decides something. Every pull request gets the quick rules. The tests, guards, linter and scans run once, on the pull request into `main`: that is the last one of a ticket. **Checked:** it may be large, because each of its commits was a slice. Until then, run the affected tests, the linter and new guards on your machine, and say so in the pull request. A change of documents or results alone runs no tests.
+9. No secrets, no `.env`, no personal paths.
+10. Nothing on AWS may cost money ([D-014](docs/DECISIONS.md)). Creating anything there needs the owner's approval.
 
 ## 7. Documents
 

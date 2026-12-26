@@ -16,15 +16,34 @@ const (
 
 // checkSize says if a commit is too large.
 func checkSize(root, commit string) (string, error) {
+	subject, err := exec.Command("git", "-C", root, "log", "-1", "--format=%s", commit, "--").Output()
+	if err != nil {
+		return "", fmt.Errorf("git log %s: %w", commit, err)
+	}
+	most := maxAdded
+	if merged.Match(subject) {
+		most = maxChanged // a whole pull request, squashed
+	}
 	added, _, err := count(root, "show", "--format=", commit)
-	if err == nil && added > maxAdded {
-		return fmt.Sprintf("adds %d lines, at most %d (RULES.md §6): split it", added, maxAdded), nil
+	if err == nil && added > most {
+		return fmt.Sprintf("adds %d lines, at most %d (RULES.md §6): split it", added, most), nil
 	}
 	return "", err
 }
 
-// checkPullRequest says if all changes of a branch together are too large.
-func checkPullRequest(root, commits string) ([]string, error) {
+// checkPullRequest says if all changes of a branch together are too large. The
+// branch of a ticket may be, if every commit in it was a pull request.
+func checkPullRequest(root, commits, head string) ([]string, error) {
+	if strings.HasPrefix(head, "ticket/") {
+		out, err := exec.Command("git", "-C", root, "log", "--no-merges", "--format=%s", strings.Replace(commits, "...", "..", 1), "--").Output()
+		var problems []string
+		for subject := range strings.Lines(string(out)) {
+			if !merged.MatchString(subject) {
+				problems = append(problems, "not from a pull request into the ticket branch (RULES.md §6): "+strings.TrimSpace(subject))
+			}
+		}
+		return problems, err
+	}
 	added, removed, err := count(root, "diff", commits)
 	if err == nil && added+removed > maxChanged {
 		return []string{fmt.Sprintf("the pull request changes %d lines, at most %d (RULES.md §6): split it", added+removed, maxChanged)}, nil

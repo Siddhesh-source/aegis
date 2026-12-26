@@ -42,8 +42,8 @@ func run(args []string, in io.Reader) ([]string, error) {
 		return checkProposal(args[1], args[2], string(text)), err
 	case len(args) == 2 && args[0] == "regressions":
 		return checkRegressions(".", args[1])
-	case len(args) == 2 && args[0] == "size":
-		return checkPullRequest(".", args[1])
+	case len(args) == 3 && args[0] == "size":
+		return checkPullRequest(".", args[1], args[2])
 	case len(args) == 2 && args[0] == "commits":
 		out, err := exec.Command("git", "log", "--no-merges", "-z", "--format=%h%n%B", args[1], "--").Output()
 		if err != nil {
@@ -68,5 +68,5 @@ func run(args []string, in io.Reader) ([]string, error) {
 		}
 		return problems, nil
 	}
-	return nil, fmt.Errorf("usage: repocheck [commits <range> | size <base>...<head> | message | proposal <branch> <base> | regressions <commit>]")
+	return nil, fmt.Errorf("usage: repocheck [commits <range> | size <base>...<head> <branch> | message | proposal <branch> <base> | regressions <commit>]")
 }
