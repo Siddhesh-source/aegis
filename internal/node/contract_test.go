@@ -84,7 +84,7 @@ func TestContract(t *testing.T) {
 	n := s.running()
 	web := overREST(t, n, nil)
 	web.check = follows(t, "openapi.yaml")
-	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil)} {
+	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil), "Go": overSDK{t, n.GRPC}} {
 		t.Run(name, func(t *testing.T) {
 			var c contract // with values of its own
 			if err := json.Unmarshal(bytes.ReplaceAll(text, []byte("RUN"), []byte(name)), &c); err != nil {
