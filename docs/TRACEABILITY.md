@@ -12,7 +12,7 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | ID | Requirement | Spec § | Ticket | Status | Evidence |
 |---|---|---|---|---|---|
 | R-ARC-1 | Architecture, decisions, threat model and traceability published | 1, 2 | T1 | Proven | [Design](DESIGN.md), [decisions](DECISIONS.md), [threat model](THREAT_MODEL.md), this file |
-| R-ARC-2 | Data plane and control plane run and scale separately | 2, 7 | T6 | Planned | |
+| R-ARC-2 | Data plane and control plane run and scale separately | 2, 7 | T6 | Proven | [Control API](../internal/node/control_test.go), [without the store](../internal/node/policies_test.go) |
 | R-ARC-3 | Storage contract; unsupported combinations of policy and backend refused | 2, 5 | T3 | Proven | [Contract](../internal/storage/storage.go), [refusals](../internal/policy/policy_test.go) |
 | R-ALG-1 | Fixed window | 3 | T2 | Proven | [Script](../internal/algorithm/lua/fixed_window.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
 | R-ALG-2 | Token bucket | 3 | T2 | Proven | [Script](../internal/algorithm/lua/token_bucket.lua), [models](../internal/algorithm/model_test.go), [on Redis](../internal/algorithm/redis_test.go), [B02](../bench/results/B02.json) |
@@ -26,7 +26,7 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-POL-3 | Precedence, conflicts, missing descriptors, unknown policies, maximums | 4 | T3 | Proven | [Matching and conflicts](../internal/policy/policy_test.go), [reasons](../internal/decision/decision_test.go) |
 | R-POL-4 | Authorized exemptions | 4 | T3 | Proven | [Credentials](../internal/policy/policy_test.go) |
 | R-POL-5 | Canonical keys, IPv4 and IPv6 | 4 | T3 | Proven | [Addresses, and fuzzing of keys](../internal/policy/policy_test.go) |
-| R-POL-6 | Validation and simulation before activation | 4, 7 | T6 | Planned | |
+| R-POL-6 | Validation and simulation before activation | 4, 7 | T6 | Proven | [Simulation](../internal/decision/simulate_test.go), [validation](../internal/control/api_test.go) |
 | R-COR-1 | Atomic check and count, shared by all nodes | 5 | T2 | Proven | [1,000 requests at once](../internal/algorithm/redis_test.go) |
 | R-COR-2 | All-or-nothing, or compensated; impossible combinations refused | 4, 5 | T3 | Proven | [Several limits](../internal/decision/decision_test.go), [refusals](../internal/policy/policy_test.go), [giving back](../internal/algorithm/model_test.go), [B04](../bench/results/B04.json) |
 | R-COR-3 | Safe repetition with request IDs | 5 | T3 | Proven | `TestLostAnswers` in [this test](../internal/decision/decision_test.go), [on a cluster](../internal/algorithm/redis_test.go) |
@@ -37,13 +37,13 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-RES-2 | Deadlines, cancellation, breaker, bounded pools and repetitions | 6 | T5 | Planned | |
 | R-RES-3 | Load shedding with bounded queues | 6 | T5 | Planned | |
 | R-RES-4 | Budget of new keys and memory | 6, 10 | T5 | Planned | |
-| R-RES-5 | Last valid policies, also after a restart | 6, 7 | T6 | Planned | |
+| R-RES-5 | Last valid policies, also after a restart | 6, 7 | T6 | Proven | [Restart without the store](../internal/node/policies_test.go), [damage](../internal/control/follow_test.go) |
 | R-RES-6 | Graceful shutdown and draining | 6, 14 | T4 | Proven | `TestRestartUnderLoad` and `TestStopWaitsForRequests` in [this test](../internal/node/node_test.go) |
-| R-CTL-1 | Policy versions, optimistic concurrency, no restart, atomic swap | 7 | T6 | Planned | |
-| R-CTL-2 | Rollback, propagation status, detection of stale nodes | 7 | T6 | Planned | |
-| R-CTL-3 | Shadow and canary | 4, 7 | T6 | Planned | |
-| R-CTL-4 | Roles and audit | 7, 10 | T6 | Planned | |
-| R-CTL-5 | Command line tool | 7 | T6 | Planned | |
+| R-CTL-1 | Policy versions, optimistic concurrency, no restart, atomic swap | 7 | T6 | Proven | [Conflict](../internal/control/store_test.go), [100 changes under load](../internal/service/release_test.go) |
+| R-CTL-2 | Rollback, propagation status, detection of stale nodes | 7 | T6 | Proven | [Rollback](../internal/node/policies_test.go), [nodes that are behind](../internal/control/follow_test.go) |
+| R-CTL-3 | Shadow and canary | 4, 7 | T6 | Proven | [Shadow and canary](../internal/decision/release_test.go), [share](../internal/policy/policy_test.go) |
+| R-CTL-4 | Roles and audit | 7, 10 | T6 | Proven | [Every role, every operation](../internal/control/api_test.go), [history stays](../internal/control/store_test.go) |
+| R-CTL-5 | Command line tool | 7 | T6 | Proven | [Commands](../cmd/sekictl/main_test.go) |
 | R-ADV-1 | Hot keys found and eased; hybrid limits | 8.1 | T8 | Planned | |
 | R-ADV-2 | Batches | 8.2 | T4 | Proven | [Order and time of a batch](../internal/service/service_test.go), [contract](../internal/node/contract_test.go) |
 | R-ADV-3 | Limits on work in progress | 8.3 | T8 | Planned | |
@@ -96,7 +96,7 @@ Described in [`PROOF.md`](PROOF.md) §2.
 | A13 | Scenario A13 | 13 | T2 | Proven | `TestShiftedClock` in [this test](../internal/algorithm/redis_test.go) |
 | A14 | Scenario A14 | 13 | T9 | Planned | |
 | A15 | Scenario A15 | 13 | T9 | Planned | |
-| A16 | Scenario A16 | 13 | T6 | Planned | |
+| A16 | Scenario A16 | 13 | T6 | Proven | [From shadow to rollback](../internal/node/policies_test.go), [stable share](../internal/decision/release_test.go) |
 | A17 | Scenario A17 | 13 | T10 | Planned | |
 | A18 | Scenario A18 | 13 | T7 | Planned | |
 | A19 | Scenario A19 | 13 | T10 | Planned | |

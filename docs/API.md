@@ -32,7 +32,7 @@ REST and gRPC offer the same operations. [`api/openapi.yaml`](../api/openapi.yam
 }
 ```
 
-`degraded` says that a backend was away for at least one limit; the limit in question has it too. `policy_version` (T6) will join them. `namespace` is needed only if the credential is good for several. `cost` is 1 if it is not there; an explicit 0 is an error.
+`degraded` says that a backend was away for at least one limit; the limit in question has it too. `policy_version` is the version that decided, for all limits together. It is 0 if the policies come from a file. `namespace` is needed only if the credential is good for several. `cost` is 1 if it is not there; an explicit 0 is an error.
 
 The top level describes the limit that decides: when refused, the one with the longest wait; when allowed, the one with the least left relative to its limit.
 
@@ -45,7 +45,7 @@ The top level describes the limit that decides: when refused, the one with the l
 | `QUOTA_EXCEEDED` | No | The caller used it up |
 | `CARDINALITY_LIMIT` | No | This caller is new, and the namespace has started too many limits. Known callers go on. Nothing counted |
 | `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true. The request may have counted |
-| `POLICY_STALE` (T6) | By failure mode | `degraded` is true |
+| `POLICY_STALE` | By failure mode | `degraded` is true |
 
 | Error | HTTP | gRPC | Meaning |
 |---|---|---|---|
@@ -100,18 +100,40 @@ Unknown fields are errors, so a misspelt limit is not ignored.
 
 **New keys.** Beside `policies`, a namespace has a budget: `"new_keys": {"limit": 500000, "window": "1h"}`, which is also the default. Each node lets it start so many limits. It bounds the memory that made-up callers can fill.
 
-| Call | Role |
-|---|---|
-| `POST /v1/policies:validate`, `:simulate` | Editor |
-| `POST /v1/versions` | Editor |
-| `POST /v1/versions/{n}:shadow`, `:canary`, `:activate` | Publisher |
-| `POST /v1/versions:rollback` | Publisher |
-| `GET /v1/versions`, `/v1/propagation` | Viewer |
-| `GET /v1/audit` | Auditor |
+**Maximum age.** `"max_age": "1h"` beside `policies` is how long a node goes on without a word from the control plane. After that the failure modes decide. Without it, a node goes on for as long as it takes.
 
-Every change names the version it replaces. If that is no longer the active one, it fails, so two people cannot overwrite each other.
+### Managing them
 
-`sekictl` offers the same: `validate`, `plan`, `apply`, `canary`, `rollback`, `status`, `audit`.
+Operators have an address, credentials and roles of their own. [`api/control.yaml`](../api/control.yaml) is the contract.
+
+| Call | Does | Role |
+|---|---|---|
+| `POST /v1/policies:validate` | Lists every problem | Editor |
+| `POST /v1/policies:simulate` | Answers requests in memory, from an empty state | Editor |
+| `POST /v1/changes` with `save` | Stores a version. Nothing uses it yet | Editor |
+| `POST /v1/changes` with `shadow`, `canary`, `activate`, `withdraw`, `rollback` | Changes what runs | Publisher |
+| `GET /v1/changes` | The audit log | Auditor |
+| `GET /v1/status` | What should run, and what each node runs | Any |
+| `GET /v1/versions/{n}` | The policies of a version | Any |
+
+```json
+{"namespace": "shop", "replaces": 7, "action": "canary", "version": 3, "by": "user", "share": 100, "reason": "try the new login limit"}
+```
+
+- **`replaces` is the revision that you have seen.** Every change raises it. If somebody else was faster, the answer is `409` and nothing happens.
+- **`share` is out of 10,000 values** of the descriptor `by`. A caller without that descriptor is not in the canary.
+- **To delete a policy,** save a version without it. A namespace itself stays, and so does its history.
+
+`sekictl` does the same from a terminal:
+
+```console
+$ sekictl simulate shop.json requests.json
+$ sekictl plan shop.json
+$ sekictl -reason "stricter login" -by user -share 1 apply shop.json
+$ sekictl -namespace shop status
+$ sekictl -namespace shop -reason "looks good" activate
+$ sekictl -namespace shop -reason "too strict" -version 2 rollback
+```
 
 ## 5. HTTP middleware
 

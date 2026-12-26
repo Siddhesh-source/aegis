@@ -101,11 +101,35 @@ One node at a time. A new version reads the state and the policies of the versio
 | `postgres` | For strict policies. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not |
 | `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
-| `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start; T6 changes them while running |
+| `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start. Or use `control` |
+| `control` | Policies from the control plane, see below |
 | `max_in_flight` | More are refused as `OVERLOADED`, before any work. The default is 64 for each core. A larger number does not decide more. It lets callers wait longer, until a busy node takes its own delay for that of its backend. A batch counts with the items it works on at once, at most 16 |
 | `namespace_share` | The part of `max_in_flight` that one namespace can use. 1 if there is only one, else 0.5 |
 | `drain` | How long a node says "not ready" before it closes. Longer than the load balancer needs to notice |
 | `traces` | All errors, all slow decisions, all whose caller keeps its trace, and a share of the rest |
+
+**Control plane.** Instead of `policies`, all nodes can follow one PostgreSQL:
+
+```json
+"control": {"dsn_file": "control-dsn", "snapshots": "/var/lib/seki", "name": "node-1", "listen": ":8443", "operators": "operators.json"}
+```
+
+- `seki -config seki.json install` creates the schema and two roles, and needs the rights for that. Give the login of a node `seki_follow`. Give `seki_change` only to nodes with `listen`.
+- `snapshots` keeps the last good policies. **Keep this folder over a restart:** with it, a node starts while PostgreSQL is away. Without both, it does not start.
+- `listen` and `operators` make a node serve the control API. One or two are enough. They need no traffic of callers, so both parts scale by themselves.
+- `name` has to differ between nodes. It is the host name if not set.
+
+```json
+{"operators": [
+  {"name": "ann", "roles": ["editor", "publisher"], "namespaces": ["shop"], "tokens": [{"sha256": "9f86d0..."}]}
+]}
+```
+
+Roles are `viewer`, `editor`, `publisher` and `auditor`. The namespace `*` means all. To have two people for each change, give nobody both `editor` and `publisher`. The file is read again when it changes.
+
+**Which node is behind?** `sekictl status` lists the nodes of the last minute, their revision, and why one has kept its old policies. `seki_policy_age_seconds` rises on a node that does not hear from the control plane or cannot use what it says.
+
+**After a restore from a backup,** revisions may be lower than on the nodes. They keep what they have and say `the store has lost changes`. Save the policies that should run, and make changes until the revision is above that of the nodes.
 
 **Clients.** `seki token` prints a credential and its hash. Only the hash goes into the file:
 

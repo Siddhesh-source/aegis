@@ -264,3 +264,22 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** 20 failures in a row, and no answer for 100 ms since the first of them was sent. No caller waits longer for it, because every call keeps its own timeout.
 **Cost:** during a real outage, calls are sent for up to 100 ms and not only for one timeout.
 **Open:** the run also had 88 requests without a decision. Its log does not say why, and three repetitions did not show them. The rig now records the reasons.
+
+### D-045 · One table is the state and the audit log
+2026-12-26
+**Context:** every change has to be in a log that the program cannot edit, and of two people who change the same thing one has to lose.
+**Options:** tables for versions, states and audit, kept equal by transactions; one table that only grows.
+**Choice:** one table. A row is a change, and says what the namespace runs after it. The primary key is the namespace and its revision. The program may insert and select, no more.
+**Cost:** history cannot be cleaned up without the owner of the database. A row is small, and a version is stored once.
+
+### D-046 · One endpoint for all changes
+2026-12-26
+**Context:** `API.md` had an endpoint for each action, and changes named the version that they replace.
+**Choice:** `POST /v1/changes` with an `action`. A change names the *revision* that it replaces, because a canary can also be moved by two people at once, and that does not change the active version.
+**Cost:** the role depends on the body and not only on the path. A test tries every role on every action.
+
+### D-047 · Policies may get old, unless they say otherwise
+2026-12-26
+**Context:** a node that is cut off from the control plane cannot know whether its policies are still the newest.
+**Choice:** it goes on. A namespace that cannot accept this sets `max_age`, and then its failure modes decide. A restart does not make policies new: the time is kept with the snapshot.
+**Cost:** without `max_age`, a node can enforce an old limit for a long time. `seki_policy_age_seconds` shows it.
