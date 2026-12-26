@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+// The contract of the data plane. docs/API.md explains it. Within v1, fields
+// may be added and never change their meaning.
+package seki.v1;
+
+option go_package = "github.com/Siddhesh-source/seki/api/seki/v1;sekiv1";
+option java_multiple_files = true;
+option java_package = "io.github.siddheshsource.seki.v1";
+
+// DecisionService answers one question: may this caller do this now?
+//
+// A refusal is a successful answer with the status OK. An error means that
+// there is no decision. It carries a google.rpc.ErrorInfo with one of the
+// codes in docs/API.md, and the domain "seki".
+service DecisionService {
+  // Decide counts on every limit that applies, or on none.
+  rpc Decide(DecideRequest) returns (DecideResponse);
+
+  // DecideBatch makes up to 100 decisions. Each stands for itself.
+  rpc DecideBatch(DecideBatchRequest) returns (DecideBatchResponse);
+}
+
+message DecideRequest {
+  // Makes it safe to send the same request again. At most 64 bytes.
+  string request_id = 1;
+
+  // Only needed if the credential is good for several namespaces.
+  string namespace = 2;
+
+  // Who asks, and for what. At most 16.
+  map<string, string> descriptors = 3;
+
+  // 1 if not set.
+  optional int64 cost = 4;
+}
+
+message DecideResponse {
+  bool allowed = 1;
+  Reason reason = 2;
+
+  // The limit that decides: after a refusal the one with the longest wait,
+  // else the one with the least left. Not set if nothing was counted.
+  int64 limit = 3;
+  int64 remaining = 4;
+  int64 retry_after_ms = 5;
+  string policy_id = 6;
+
+  repeated LimitResult limits = 7;
+}
+
+message LimitResult {
+  string policy_id = 1;
+  // The rule of the policy that gave the numbers, if one did.
+  string rule = 2;
+  bool allowed = 3;
+  int64 limit = 4;
+  int64 remaining = 5;
+  int64 retry_after_ms = 6;
+  // Until the limit is as if it had never been used.
+  int64 reset_after_ms = 7;
+}
+
+// Treat an unknown reason by the field allowed.
+enum Reason {
+  REASON_UNSPECIFIED = 0;
+  REASON_WITHIN_QUOTA = 1;
+  REASON_QUOTA_EXCEEDED = 2;
+  REASON_EXEMPT = 3;
+  REASON_NO_POLICY = 4;
+}
+
+message DecideBatchRequest {
+  repeated DecideRequest items = 1;
+}
+
+message DecideBatchResponse {
+  // In the order of the request.
+  repeated BatchResult results = 1;
+}
+
+message BatchResult {
+  oneof result {
+    DecideResponse decision = 1;
+    Error error = 2;
+  }
+}
+
+message Error {
+  // One of the codes in docs/API.md, such as INVALID_REQUEST.
+  string code = 1;
+  string message = 2;
+}

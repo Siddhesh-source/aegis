@@ -1,0 +1,316 @@
+package node
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	sdk "go.opentelemetry.io/otel/sdk/trace"
+	"golang.org/x/net/netutil"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
+
+	"github.com/Siddhesh-source/seki/internal/decision"
+	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/service"
+	"github.com/Siddhesh-source/seki/internal/storage"
+)
+
+const (
+	maxConnections = 10_000 // on each address
+	lastWait       = 10 * time.Second
+)
+
+// Node is one running server.
+type Node struct {
+	REST, GRPC, Admin string // where it listens
+
+	log      *slog.Logger
+	drain    time.Duration
+	ready    atomic.Bool
+	rest     *http.Server
+	grpc     *grpc.Server
+	health   *health.Server
+	admin    *http.Server
+	tel      *service.Telemetry
+	backends []storage.Backend
+	failed   chan error
+	stop     context.CancelFunc // of the work in the background
+}
+
+// Start opens everything and begins to answer. The exporter of traces is only
+// for tests; nil means the one in the configuration.
+func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExporter) (_ *Node, err error) {
+	n := &Node{log: log, drain: time.Duration(c.Drain), failed: make(chan error, 3)}
+	work, stop := context.WithCancel(context.WithoutCancel(ctx))
+	n.stop = stop
+	defer func() {
+		if err != nil {
+			stop()
+			for _, b := range n.backends {
+				b.Close()
+			}
+		}
+	}()
+
+	to := service.TraceOptions{Exporter: traces}
+	if c.Traces != nil {
+		to.Share, to.Slow = c.Traces.Share, time.Duration(c.Traces.Slow)
+		if traces == nil {
+			o := []otlptracegrpc.Option{otlptracegrpc.WithEndpoint(c.Traces.Endpoint)}
+			if c.Traces.Plaintext {
+				o = append(o, otlptracegrpc.WithInsecure())
+			}
+			if to.Exporter, err = otlptracegrpc.New(work, o...); err != nil {
+				return nil, fmt.Errorf("traces: %w", err)
+			}
+		}
+	}
+	n.tel = service.NewTelemetry(log, to)
+
+	engines, err := n.open(ctx, work, c)
+	if err != nil {
+		return nil, err
+	}
+	known := func(namespace string) bool { return engines[namespace] != nil }
+	var svc *service.Service
+	clients := &watched{what: "clients", paths: []string{c.Clients}, use: func(b [][]byte) error {
+		all, err := service.ParseClients(b[0], known)
+		if err != nil {
+			return err
+		}
+		if svc == nil {
+			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight)
+		} else {
+			svc.SetClients(all)
+		}
+		return nil
+	}}
+	groups := []*watched{clients}
+	id := &identity{}
+	if c.TLS != nil {
+		paths := []string{c.TLS.Certificate, c.TLS.Key}
+		if c.TLS.ClientCA != "" {
+			paths = append(paths, c.TLS.ClientCA)
+		}
+		id.require = c.TLS.RequireClientCert
+		groups = append(groups, &watched{what: "certificates", paths: paths, use: id.set})
+	}
+	for _, g := range groups {
+		if _, err := g.load(); err != nil {
+			return nil, err
+		}
+	}
+	if err := n.listen(ctx, c, svc, id); err != nil {
+		return nil, err
+	}
+	go keepLoading(work, log, groups...)
+	n.ready.Store(true)
+	log.Info("ready", "rest", n.REST, "grpc", n.GRPC, "admin", n.Admin)
+	return n, nil
+}
+
+// open connects to the backends and builds an engine for each namespace.
+func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.Engine, error) {
+	timeout := time.Duration(c.Timeout)
+	if c.Redis != nil {
+		o := storage.RedisOptions{Addrs: c.Redis.Addresses, Master: c.Redis.Master, Cluster: c.Redis.Cluster,
+			Username: c.Redis.Username, Pool: c.Redis.Pool, Timeout: timeout}
+		var err error
+		if c.Redis.PasswordFile != "" {
+			if o.Password, err = secret(c.Redis.PasswordFile); err != nil {
+				return nil, err
+			}
+		}
+		if c.Redis.CA != "" {
+			if o.TLS, err = trust(c.Redis.CA); err != nil {
+				return nil, err
+			}
+		}
+		r, err := storage.OpenRedis(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		n.backends = append(n.backends, n.tel.Observe("redis", r))
+	}
+	if c.Postgres != nil {
+		dsn, err := c.DSN()
+		if err != nil {
+			return nil, err
+		}
+		p, err := storage.OpenPostgres(ctx, storage.PostgresOptions{DSN: dsn, Pool: c.Postgres.Pool, Timeout: timeout})
+		if err != nil {
+			return nil, err
+		}
+		n.backends = append(n.backends, n.tel.Observe("postgres", p))
+		go n.clean(work, p)
+	}
+	key, err := secret(c.KeySecretFile)
+	if err != nil {
+		return nil, err
+	}
+	engines := map[string]*decision.Engine{}
+	for _, path := range c.Policies {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		set, err := policy.Parse(bytes.NewReader(text))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if engines[set.Namespace] != nil {
+			return nil, fmt.Errorf("%s: the namespace %s has two files", path, set.Namespace)
+		}
+		compiled, problems := policy.Compile(set, decision.Offers(n.backends...), []byte(key))
+		if len(problems) > 0 {
+			return nil, fmt.Errorf("%s: %v", path, problems)
+		}
+		engines[set.Namespace] = decision.New(compiled, n.backends...)
+	}
+	return engines, nil
+}
+
+// clean removes old rows from PostgreSQL, a few at a time.
+func (n *Node) clean(ctx context.Context, p *storage.Postgres) {
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		limited, cancel := context.WithTimeout(ctx, 5*time.Second)
+		if _, err := p.Clean(limited); err != nil && ctx.Err() == nil {
+			n.log.Error("could not clean up", "error", err)
+		}
+		cancel()
+	}
+}
+
+func (n *Node) listen(ctx context.Context, c *Config, svc *service.Service, id *identity) error {
+	var open []net.Listener
+	at := func(addr string, into *string) (net.Listener, error) {
+		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+		if err != nil {
+			for _, o := range open {
+				o.Close()
+			}
+			return nil, err
+		}
+		*into = l.Addr().String()
+		l = netutil.LimitListener(l, maxConnections)
+		open = append(open, l)
+		return l, nil
+	}
+	rest, err := at(c.Listen.REST, &n.REST)
+	if err != nil {
+		return err
+	}
+	rpc, err := at(c.Listen.GRPC, &n.GRPC)
+	if err != nil {
+		return err
+	}
+	admin, err := at(c.Listen.Admin, &n.Admin)
+	if err != nil {
+		return err
+	}
+
+	n.rest = server(svc.REST(), time.Duration(c.Timeout))
+	o := []grpc.ServerOption{
+		grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(1000), grpc.MaxHeaderListSize(16 << 10),
+		grpc.ConnectionTimeout(5 * time.Second),
+		// Now and then a client connects anew, so that new nodes get their share.
+		grpc.KeepaliveParams(keepalive.ServerParameters{MaxConnectionIdle: 5 * time.Minute, MaxConnectionAge: 10 * time.Minute,
+			MaxConnectionAgeGrace: time.Minute, Time: time.Minute, Timeout: 20 * time.Second}),
+	}
+	serveREST := func() error { return n.rest.Serve(rest) }
+	if c.TLS != nil {
+		n.rest.TLSConfig = id.config()
+		serveREST = func() error { return n.rest.ServeTLS(rest, "", "") }
+		o = append(o, grpc.Creds(credentials.NewTLS(id.config())))
+	}
+	n.grpc = grpc.NewServer(o...)
+	svc.RegisterGRPC(n.grpc)
+	n.health = health.NewServer()
+	healthpb.RegisterHealthServer(n.grpc, n.health)
+	n.admin = server(n.adminRoutes(), 10*time.Second)
+
+	go func() { n.failed <- serveREST() }()
+	go func() { n.failed <- n.grpc.Serve(rpc) }()
+	go func() { n.failed <- n.admin.Serve(admin) }()
+	return nil
+}
+
+func server(h http.Handler, work time.Duration) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10*time.Second + work,
+		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)}
+}
+
+// adminRoutes tell the platform how the node is. A node without its backend is
+// still ready: otherwise all nodes would leave the load balancer together.
+func (n *Node) adminRoutes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if !n.ready.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.Handle("GET /metrics", n.tel.Metrics())
+	return mux
+}
+
+// Wait returns when ctx ends, or with the error of a server that broke.
+func (n *Node) Wait(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-n.failed:
+		return err
+	}
+}
+
+// Stop answers everything that was accepted, then closes. First it only says
+// that it is not ready, so that load balancers send new requests elsewhere.
+func (n *Node) Stop() error {
+	n.ready.Store(false)
+	n.health.Shutdown()
+	n.log.Info("draining", "for", n.drain.String())
+	time.Sleep(n.drain)
+
+	ctx, cancel := context.WithTimeout(context.Background(), lastWait)
+	defer cancel()
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		n.grpc.GracefulStop()
+	}()
+	err := n.rest.Shutdown(ctx)
+	select {
+	case <-over:
+	case <-ctx.Done():
+		n.grpc.Stop()
+		err = errors.Join(err, errors.New("grpc: requests were cut off"))
+	}
+	n.stop()
+	err = errors.Join(err, n.tel.Close(ctx))
+	for _, b := range n.backends {
+		err = errors.Join(err, b.Close())
+	}
+	return errors.Join(err, n.admin.Shutdown(ctx))
+}

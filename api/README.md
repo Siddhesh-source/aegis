@@ -1,3 +1,7 @@
 # API contracts
 
-Holds `openapi.yaml` and `proto/`, written in T4. Until then, [`docs/API.md`](../docs/API.md) is the contract.
+- [`openapi.yaml`](openapi.yaml): REST
+- [`proto/`](proto): gRPC. `buf generate` writes the Go code in `seki/`
+- [`contract/`](contract): cases that every interface and SDK must pass
+
+[`docs/API.md`](../docs/API.md) explains them.

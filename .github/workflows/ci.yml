@@ -56,9 +56,13 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
 
-  guards:
-    name: Guards
+  guard-parts:
+    name: Guards ${{ matrix.part }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,7 +71,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: go run ./cmd/guards
+      - run: go run ./cmd/guards -part ${{ matrix.part }} -of 3
+
+  # The one check that main asks for. A skipped check would count as passed, so
+  # it always runs.
+  guards:
+    name: Guards
+    needs: guard-parts
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test '${{ needs.guard-parts.result }}' = success
 
   lint:
     name: Lint

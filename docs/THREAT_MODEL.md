@@ -36,6 +36,8 @@ flowchart LR
 
 ## What remains
 
+- A node trusts its files. Whoever can write the file of clients can let anybody in.
+- `/metrics` has no credential. It shows the names of namespaces and policies, but no callers.
 - Someone with full access to Redis can reset limits.
 - `open` and `local` let more through during a failure, by design.
 - A namespace can still use up its own quota.

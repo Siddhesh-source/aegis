@@ -1,66 +1,68 @@
-// Command seki runs one node. So far it starts, reports its health and stops
-// cleanly; it makes no decisions yet.
+// Command seki runs one node.
+//
+//	seki -config FILE           answer until SIGTERM
+//	seki -config FILE install   create or upgrade the schema in PostgreSQL
+//	seki token                  make a credential for a client
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
+
+	"go.opentelemetry.io/otel"
+
+	"github.com/Siddhesh-source/seki/internal/node"
+	"github.com/Siddhesh-source/seki/internal/service"
+	"github.com/Siddhesh-source/seki/internal/storage"
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, cmp.Or(os.Getenv("SEKI_ADDR"), ":8080")); err != nil {
-		slog.Error("stopped", "error", err)
+	if err := run(ctx, log); err != nil {
+		log.Error("stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, addr string) error {
-	l, err := net.Listen("tcp", addr)
+func run(ctx context.Context, log *slog.Logger) error {
+	path := flag.String("config", "", "configuration, see docs/OPERATIONS.md")
+	flag.Parse()
+	if flag.Arg(0) == "token" {
+		secret, hash := service.NewToken()
+		fmt.Printf("for the client:        %s\nfor the clients file:  {\"sha256\": %q}\n", secret, hash)
+		return nil
+	}
+	if *path == "" {
+		return errors.New("needs -config FILE")
+	}
+	// Trace exporters report through this. The default is plain text on stderr.
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { log.Warn("traces", "error", err) }))
+	c, err := node.ReadConfig(*path)
 	if err != nil {
-		return fmt.Errorf("listen: %w", err)
-	}
-	slog.Info("listening", "addr", l.Addr().String())
-	return serve(ctx, l, routes())
-}
-
-func routes() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-	return mux
-}
-
-// serve answers until ctx ends, then lets running requests finish.
-func serve(ctx context.Context, l net.Listener, h http.Handler) error {
-	s := &http.Server{Handler: h, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
-		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
-	failed := make(chan error, 1)
-	go func() { failed <- s.Serve(l) }()
-	select {
-	case err := <-failed:
-		return err
-	case <-ctx.Done():
-	}
-	limit, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := s.Shutdown(limit); err != nil {
-		return fmt.Errorf("shut down: %w", err)
-	}
-	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	switch flag.Arg(0) {
+	case "":
+	case "install":
+		dsn, err := c.DSN()
+		if err != nil {
+			return err
+		}
+		return storage.InstallPostgres(ctx, dsn)
+	default:
+		return fmt.Errorf("unknown command %q", flag.Arg(0))
+	}
+	n, err := node.Start(ctx, c, log, nil)
+	if err != nil {
+		return err
+	}
+	return errors.Join(n.Wait(ctx), n.Stop())
 }

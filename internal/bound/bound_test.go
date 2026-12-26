@@ -44,6 +44,24 @@ func TestRate(t *testing.T) {
 	}
 }
 
+// Times from the caller are a little wrong. That must not look like a
+// violation, and must not hide one.
+func TestRateWithSlack(t *testing.T) {
+	b := Rate{Burst: 100, Interval: 10, Slack: 9}
+	a := exact(100, 10, 1000)
+	for i := range a {
+		if i%2 == 1 {
+			a[i].At -= 9
+		}
+	}
+	if v, found := check(t, a, b); found {
+		t.Errorf("times that are 9 off: %v", v)
+	}
+	if _, found := check(t, exact(101, 10, 1000), b); !found {
+		t.Error("one request too many was not found")
+	}
+}
+
 func TestRolling(t *testing.T) {
 	b := Rolling{Limit: 3, Window: 100}
 	full := []Admission{{0, 1}, {50, 2}, {100, 1}, {150, 2}}
@@ -130,7 +148,7 @@ func TestAgainstEveryStretch(t *testing.T) {
 			b       Bound
 			allowed func(from, to int64) (int64, bool)
 		}{
-			"rate":    {Rate{limit, step}, func(f, t int64) (int64, bool) { return limit + (t-f)/step, true }},
+			"rate":    {Rate{Burst: limit, Interval: step}, func(f, t int64) (int64, bool) { return limit + (t-f)/step, true }},
 			"rolling": {Rolling{limit, step}, func(f, t int64) (int64, bool) { return limit, t-f < step }},
 			"aligned": {Aligned{Limit: limit, Window: step, Offset: 7}, func(f, t int64) (int64, bool) {
 				return limit, math.Floor(float64(f-7)/float64(step)) == math.Floor(float64(t-7)/float64(step))

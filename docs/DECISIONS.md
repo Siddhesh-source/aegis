@@ -159,3 +159,48 @@ The proxy that slows and cuts connections is [Toxiproxy](https://github.com/Shop
 **Context:** the project was called Aegis, a name that many other programs use. The owner chose a new one.
 **Choice:** rename everything before the first release: repository, module, program, Redis keys, PostgreSQL schema and metrics. Nobody runs it yet, so nothing has to be migrated. Commits and pull requests before this one keep the old name.
 **The name:** a seki (関) was a checkpoint on the roads of old Japan, where travellers had to show their permits.
+
+### D-027 · One service, two translations
+2026-12-26
+**Context:** REST and gRPC must not differ.
+**Options:** a gateway that generates REST from gRPC; two handlers over one service; one of the two only.
+**Choice:** one package decides who may ask and what an answer means. REST and gRPC only translate. A gateway would add a hop and write 64-bit numbers as text. One list of cases runs against both and later against the SDKs.
+
+### D-028 · No decision is an error, for now
+2026-12-26
+**Context:** T4 serves decisions, and failure modes are T5.
+**Choice:** when a backend is away, the answer is the error `UNAVAILABLE`, never a made-up decision. Fields and reasons that nothing can set yet (`degraded`, `policy_version`, `BACKEND_UNAVAILABLE`) are not in the contract. Adding them later is compatible.
+
+### D-029 · Credentials are files
+2026-12-26
+**Options:** an identity provider with signed tokens; an own store; files.
+**Choice:** random tokens, of which the file holds only hashes, or client certificates. Nodes read the files again every second. That needs no other service, works with the secrets of Kubernetes, and a removed credential stops working within about a second. Signed tokens would work until they expire.
+
+### D-030 · Dependencies of the service
+2026-12-26
+| Module | For | Instead of |
+|---|---|---|
+| `google.golang.org/grpc`, `protobuf` | gRPC, needed for Envoy | Nothing comparable |
+| `prometheus/client_golang` | Metrics | Writing the format by hand, without its checks |
+| `go.opentelemetry.io/otel` with OTLP | Traces | One vendor's format |
+| `golang.org/x/net` | A limit on connections | 40 lines of our own |
+| `getkin/kin-openapi` | Only in tests: answers follow `openapi.yaml` | Trusting that they do |
+
+All are maintained by their projects or foundations. `buf` generates code and is no dependency of the program.
+
+### D-031 · Traces are written after the decision
+2026-12-26
+**Context:** keep all errors and all slow decisions, but only a share of the rest. Whether a decision is slow is known at its end.
+**Choice:** note the times on the way, and create the spans afterwards if they are wanted. A decision that nobody will look at creates no span.
+
+### D-032 · Scaling is measured on a Redis Cluster
+2026-12-26
+**Context:** B09 asks for a backend that is not saturated. In a first try with one Redis, three nodes used up its only core, and the ratio was 0.64 to 0.76. That measured Redis.
+**Choice:** B09 uses a cluster with three primaries, for one node and for three. The program reads how busy each primary was and gives no result above 90%. The target stays 0.8.
+**Cost:** it says how nodes scale, not that one Redis can feed three of them. The limit of one Redis is published with the result.
+
+### D-033 · A node has a fixed number of cores
+2026-12-26
+**Context:** trials of B07 gave a P99 between 2 and 50 ms for the same code. The machine without load had no stalls. A node that could use all 16 threads burnt about four cores for 11,000 decisions a second, while a node held to one core made more than that. The rest went into threads that wake each other up.
+**Choice:** the node of B06 and B07 has 4 cores, and so has the load rig. Operators are told to set a CPU limit, which Go follows by itself.
+**Cost:** results are for a node of that size, and say so.

@@ -26,10 +26,12 @@ type guard struct {
 
 func main() {
 	only := flag.String("only", "", "check only rules that contain this text")
+	part := flag.Int("part", 0, "check only this part, from 0")
+	parts := flag.Int("of", 1, "number of parts")
 	flag.Parse()
 	var chosen []guard
-	for _, g := range guards {
-		if strings.Contains(g.rule, *only) {
+	for i, g := range guards {
+		if strings.Contains(g.rule, *only) && i%*parts == *part {
 			chosen = append(chosen, g)
 		}
 	}

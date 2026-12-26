@@ -5,6 +5,10 @@ const (
 	loadFile  = "internal/load/load.go"
 	repoFile  = "cmd/repocheck/repository.go"
 	luaFiles  = "internal/algorithm/lua/"
+
+	serviceFile = "internal/service/service.go"
+	clientsFile = "internal/service/clients.go"
+	nodeTests   = "./internal/node"
 )
 
 var guards = []guard{
@@ -113,7 +117,7 @@ var guards = []guard{
 	{"a new state gives back nothing old", "internal/algorithm/model.go",
 		"m.unit != unit || m.time < at", "m.unit != unit", "TestGivingBackToANewState", ""},
 	{"a refused part gives the others back", "internal/decision/decision.go",
-		"		e.giveBack(ctx, parts)", "", "TestSeveralLimits", ""},
+		"		e.giveBack(ctx, parts)", "\t\t_ = e", "TestSeveralLimits", ""},
 	{"a client never sends a decision twice", "internal/algorithm/redis.go",
 		"func (once) NoRetry() bool { return true }", "func (once) NoRetry() bool { return false }", "TestLostAnswerCountsOnce", ""},
 	{"a Redis that evicts is refused", "internal/storage/redis.go",
@@ -130,6 +134,53 @@ var guards = []guard{
 		"current_setting('synchronous_standby_names') = ''", "false", "TestPostgresWithoutStandbyIsRefused", "./internal/storage"},
 	{"a commit that no standby confirmed is no answer", "internal/storage/postgres.go",
 		`n.SeverityUnlocalized == "WARNING"`, "false", "TestStrict", ""},
+	{"wrong times hide less than one request", boundFile,
+		"wide{lo: uint64(r.Slack)}", "wide{lo: uint64(r.Slack) * 2}", "TestRateWithSlack", ""},
+	{"a caller only reaches its own namespaces", serviceFile,
+		"!slices.Contains(c.Namespaces, q.Namespace)", "s.engines[q.Namespace] == nil && !slices.Contains(c.Namespaces, q.Namespace)", "TestNamespacesAreSeparate", nodeTests},
+	{"the namespaces of others look like missing ones", serviceFile,
+		`Code: Forbidden, Text: "this credential is not good for that namespace"`,
+		`Code: Forbidden, Text: fmt.Sprint("exists: ", s.engines[q.Namespace] != nil)`, "TestNamespacesAreSeparate", nodeTests},
+	{"equal keys in a batch keep their order", serviceFile,
+		"before = append(before, b)", "_ = b", "TestBatchKeepsItsOrder", ""},
+	{"a batch asks the clock whether time is over", serviceFile,
+		" || !time.Now().Before(end)", " || end.IsZero()", "TestBatchOutOfTime", ""},
+	{"decisions under way are limited", serviceFile,
+		"s.running.Add(int64(n)) > s.most", "s.running.Add(int64(n)) < 0", "TestNoDecision", nodeTests},
+	{"a broken backend is not a decision", serviceFile,
+		"out := Outcome{d, explain(ctx, err)}", "out := Outcome{d, nil}\n\t_ = err", "TestNoDecision", nodeTests},
+	{"a wait is rounded up", serviceFile,
+		"(d + time.Millisecond - 1) / time.Millisecond", "d / time.Millisecond", "TestDecidingLimit", ""},
+	{"a token has to be right", clientsFile,
+		`if secret != "" {`, "if _, ok := c.tokens[sha256.Sum256([]byte(secret))]; ok {", "TestWhoGetsIn", nodeTests},
+	{"a token ends", clientsFile,
+		"!t.expires.IsZero() && !now.Before(t.expires)", "false", "TestWhoGetsIn", nodeTests},
+	{"a certificate ends during a connection", clientsFile,
+		"cert == nil || now.After(cert.NotAfter)", "cert == nil", "TestCertificateEndsDuringAConnection", nodeTests},
+	{"an unknown namespace is noticed when loading", clientsFile,
+		"if !known(n) {", "if false {", "TestBadConfiguration", nodeTests},
+	{"a panic does not put its text into the log", "internal/service/rest.go",
+		`fmt.Errorf("panic: %T", v)`, `fmt.Errorf("panic: %v alice", v)`, "TestBug", ""},
+	{"unknown fields are errors", "internal/service/rest.go",
+		"d.DisallowUnknownFields()", "_ = d", "TestBadJSON", nodeTests},
+	{"a body has a limit", "internal/service/rest.go",
+		"http.MaxBytesReader(w, r.Body, most)", "r.Body", "TestBadJSON", nodeTests},
+	{"a made-up namespace is no label", serviceFile,
+		`return nil, "", &Error{Code: Forbidden`, `return nil, q.Namespace, &Error{Code: Forbidden`, "TestNothingLeaks", nodeTests},
+	{"errors do not fill the log", "internal/service/telemetry.go",
+		"l.written == 10", "l.written < 0", "TestLogStaysReadable", ""},
+	{"new credentials are loaded", "internal/node/reload.go",
+		"w.last != nil && slices", "w.last != nil || slices", "TestRotationUnderLoad", ""},
+	{"certificates of clients are verified", "internal/node/reload.go",
+		"tls.VerifyClientCertIfGiven", "tls.RequestClientCert", "TestWhoGetsIn", ""},
+	{"plain connections have to be asked for", "internal/node/config.go",
+		"c.TLS == nil && !c.Plaintext", "false", "TestBadConfiguration", ""},
+	{"REST finishes what it accepted", "internal/node/node.go",
+		"n.rest.Shutdown(ctx)", "n.rest.Close()", "TestStopWaitsForRequests", ""},
+	{"gRPC finishes what it accepted", "internal/node/node.go",
+		"n.grpc.GracefulStop()", "n.grpc.Stop()", "TestStopWaitsForRequests", ""},
+	{"a node says that it is leaving first", "internal/node/node.go",
+		"n.ready.Store(false)", "_ = 0", "TestHealth", ""},
 	{"one violation in any run counts", repoFile,
 		`t.Kind == "max" && t.Value == 0`, "false", "TestEvidenceIsEnforced", ""},
 }

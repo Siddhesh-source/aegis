@@ -1,0 +1,236 @@
+// Package service answers callers. REST and gRPC only translate: what is
+// asked, who may ask and what an answer means is decided here once.
+//
+// docs/API.md is the contract.
+package service
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/decision"
+	"github.com/Siddhesh-source/seki/internal/policy"
+)
+
+// MaxBatch is the largest number of decisions in one batch.
+const MaxBatch = 100
+
+// Code says why there is no decision.
+type Code string
+
+// Codes of docs/API.md §1.
+const (
+	Invalid         Code = "INVALID_REQUEST"
+	Unauthenticated Code = "UNAUTHENTICATED"
+	Forbidden       Code = "FORBIDDEN"
+	Conflict        Code = "REQUEST_ID_CONFLICT"
+	Deadline        Code = "DEADLINE_EXCEEDED"
+	Overloaded      Code = "OVERLOADED"
+	Unavailable     Code = "UNAVAILABLE"
+	Internal        Code = "INTERNAL"
+)
+
+// Error is the answer to a request without a decision.
+type Error struct {
+	Code  Code
+	Text  string // for the caller; holds no descriptor value
+	cause error  // for the log
+}
+
+func (e *Error) Error() string { return string(e.Code) + ": " + e.Text }
+
+// Question is what a caller sends.
+type Question struct {
+	ID          string
+	Namespace   string // may be empty if the client has only one
+	Descriptors map[string]string
+	Cost        int64
+}
+
+// Outcome is a decision or an error.
+type Outcome struct {
+	Decision decision.Decision
+	Err      *Error
+}
+
+// Service decides for authenticated clients.
+type Service struct {
+	engines map[string]*decision.Engine // by namespace
+	clients atomic.Pointer[Clients]
+	tel     *Telemetry
+	timeout time.Duration
+	most    int64
+	running atomic.Int64
+}
+
+// New returns a service. A decision takes at most timeout, and at most this
+// many are under way at once.
+func New(engines map[string]*decision.Engine, clients *Clients, tel *Telemetry, timeout time.Duration, most int) *Service {
+	s := &Service{engines: engines, tel: tel, timeout: timeout, most: int64(most)}
+	s.clients.Store(clients)
+	tel.running(func() float64 { return float64(s.running.Load()) })
+	return s
+}
+
+// SetClients replaces the credentials. Requests that were let in go on.
+func (s *Service) SetClients(c *Clients) { s.clients.Store(c) }
+
+func (s *Service) authenticate(token string, cert *x509.Certificate) (*Client, *Error) {
+	if c := s.clients.Load().find(token, cert, time.Now()); c != nil {
+		return c, nil
+	}
+	return nil, &Error{Code: Unauthenticated, Text: "no valid credential"}
+}
+
+// enter takes n of the places for decisions, or none.
+func (s *Service) enter(n int) (leave func(), err *Error) {
+	if s.running.Add(int64(n)) > s.most {
+		s.running.Add(int64(-n))
+		return nil, &Error{Code: Overloaded, Text: "too many decisions under way"}
+	}
+	return func() { s.running.Add(int64(-n)) }, nil
+}
+
+func (s *Service) decide(ctx context.Context, in call, c *Client, q Question) Outcome {
+	leave, full := s.enter(1)
+	if full != nil {
+		s.tel.record(in, "", nil, Outcome{Err: full})
+		return Outcome{Err: full}
+	}
+	defer leave()
+	limited, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	p, namespace, err := s.plan(c, q)
+	if err != nil {
+		s.tel.record(in, namespace, nil, Outcome{Err: err})
+		return Outcome{Err: err}
+	}
+	return s.count(ctx, limited, in, namespace, p)
+}
+
+// count makes one planned decision. The caller waits on ctx; limited ends no
+// later.
+func (s *Service) count(ctx, limited context.Context, in call, namespace string, p *decision.Plan) Outcome {
+	limited, seen := watch(limited)
+	d, err := p.Decide(limited)
+	out := Outcome{d, explain(ctx, err)}
+	s.tel.record(in, namespace, seen, out)
+	return out
+}
+
+// batch answers each question on its own. Those that count on the same key are
+// decided in their order, the others at the same time.
+func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) ([]Outcome, *Error) {
+	refuse := func(err *Error) ([]Outcome, *Error) {
+		s.tel.record(in, "", nil, Outcome{Err: err})
+		return nil, err
+	}
+	if len(qs) == 0 || len(qs) > MaxBatch {
+		return refuse(&Error{Code: Invalid, Text: fmt.Sprintf("a batch has 1 to %d items", MaxBatch)})
+	}
+	leave, full := s.enter(len(qs))
+	if full != nil {
+		return refuse(full)
+	}
+	defer leave()
+	limited, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+
+	out := make([]Outcome, len(qs))
+	last := map[string]chan struct{}{} // by key: the latest item that uses it
+	var wg sync.WaitGroup
+	for i, q := range qs {
+		p, namespace, err := s.plan(c, q)
+		if err != nil {
+			out[i] = Outcome{Err: err}
+			s.tel.record(in, namespace, nil, out[i])
+			continue
+		}
+		keys := p.Keys()
+		if q.ID != "" {
+			keys = append(keys, "id:"+namespace+":"+q.ID) // the same ID for something else
+		}
+		done := make(chan struct{})
+		var before []chan struct{}
+		for _, k := range keys {
+			if b := last[k]; b != nil && b != done {
+				before = append(before, b)
+			}
+			last[k] = done
+		}
+		wg.Go(func() {
+			defer close(done)
+			for _, b := range before {
+				<-b // ends in time: every decision has the deadline of the batch
+			}
+			// Ask the clock: a connection can notice the deadline a moment before
+			// the context does.
+			if end, _ := limited.Deadline(); limited.Err() != nil || !time.Now().Before(end) {
+				out[i] = Outcome{Err: &Error{Code: Deadline, Text: "the batch ran out of time; this item did not count"}}
+				s.tel.record(in, namespace, nil, out[i])
+				return
+			}
+			out[i] = s.count(ctx, limited, in, namespace, p)
+		})
+	}
+	wg.Wait()
+	return out, nil
+}
+
+// plan checks what a client asks for, and says which namespace that is. One
+// that does not exist and one that belongs to others look the same.
+func (s *Service) plan(c *Client, q Question) (*decision.Plan, string, *Error) {
+	if q.Namespace == "" {
+		if len(c.Namespaces) != 1 {
+			return nil, "", &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
+		}
+		q.Namespace = c.Namespaces[0]
+	} else if !slices.Contains(c.Namespaces, q.Namespace) {
+		return nil, "", &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
+	}
+	p, err := s.engines[q.Namespace].Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
+	return p, q.Namespace, explain(context.Background(), err)
+}
+
+// explain turns an error into what the caller of ctx is told.
+func explain(ctx context.Context, err error) *Error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, policy.ErrInvalid), errors.Is(err, algorithm.ErrInvalid):
+		return &Error{Invalid, err.Error(), err}
+	case errors.Is(err, algorithm.ErrConflict):
+		return &Error{Conflict, "this request ID was used for something else", err}
+	case ctx.Err() != nil:
+		return &Error{Deadline, "the caller stopped waiting; the request may have counted", err}
+	}
+	return &Error{Unavailable, "a backend did not answer; the request may have counted", err}
+}
+
+// deciding returns the limit that an answer is about: after a refusal the one
+// with the longest wait, else the one with the least left. It is nil if
+// nothing was counted.
+func deciding(d decision.Decision) *decision.Limit {
+	var best *decision.Limit
+	for i := range d.Limits {
+		l := &d.Limits[i]
+		switch {
+		case l.Allowed != d.Allowed:
+		case best == nil,
+			!d.Allowed && l.Retry > best.Retry,
+			d.Allowed && float64(l.Remaining)/float64(l.Capacity) < float64(best.Remaining)/float64(best.Capacity):
+			best = l
+		}
+	}
+	return best
+}
+
+// millis rounds up, so that nobody comes back too early.
+func millis(d time.Duration) int64 { return int64((d + time.Millisecond - 1) / time.Millisecond) }

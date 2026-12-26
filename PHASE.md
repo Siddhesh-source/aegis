@@ -126,7 +126,7 @@ Many limits, one decision, and a clear word on what survives a failure.
 
 ## T4: Decision service
 
-Status: **Planned** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/seki/issues/4)
+Status: **In progress** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/seki/issues/4)
 
 The first version that another service can call.
 

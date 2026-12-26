@@ -55,12 +55,17 @@ const maxTotal = 1 << 40
 type Rate struct {
 	Burst    int64
 	Interval int64
+
+	// Slack is how many microseconds the times may be wrong. A caller only
+	// knows that its request was counted between sending it and the answer.
+	// While Slack is shorter than Interval, it hides less than one request.
+	Slack int64
 }
 
 // worst finds the stretch with the largest cost*Interval - time. That is the
 // largest sum of a run of numbers, so one pass is enough.
 func (r Rate) worst(admissions []Admission) (Violation, bool) {
-	limit := product(r.Burst, r.Interval)
+	limit := product(r.Burst, r.Interval).plus(wide{lo: uint64(r.Slack)})
 	var excess, worst wide
 	var v Violation
 	start, sum, found := 0, int64(0), false
@@ -78,7 +83,7 @@ func (r Rate) worst(admissions []Admission) (Violation, bool) {
 		if limit.less(excess) && worst.less(excess) {
 			worst, found = excess, true
 			from := admissions[start].At
-			v = Violation{From: from, To: a.At, Admitted: sum, Allowed: r.Burst + (a.At-from)/r.Interval}
+			v = Violation{From: from, To: a.At, Admitted: sum, Allowed: r.Burst + (a.At-from+r.Slack)/r.Interval}
 		}
 	}
 	return v, found

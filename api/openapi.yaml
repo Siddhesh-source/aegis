@@ -1,0 +1,154 @@
+openapi: 3.0.3
+info:
+  title: Seki
+  version: v1
+  description: |
+    May this caller do this now? docs/API.md explains the contract.
+
+    A refusal is a successful answer. Any status other than 200 means that there is no decision.
+    Fields may be added within v1: ignore those you do not know, and treat an unknown reason by its `allowed`.
+  license: {name: MIT, url: "https://github.com/Siddhesh-source/seki/blob/main/LICENSE"}
+security:
+  - token: []
+  - certificate: []
+paths:
+  /v1/decisions:
+    post:
+      operationId: decide
+      summary: Counts on every limit that applies, or on none
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Question"}
+      responses:
+        "200":
+          description: A decision. It may be a refusal.
+          headers: {X-Correlation-Id: {$ref: "#/components/headers/Correlation"}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Decision"}
+        default: {$ref: "#/components/responses/Problem"}
+  /v1/decisions:batch:
+    post:
+      operationId: decideBatch
+      summary: Makes up to 100 decisions. Each stands for itself
+      description: An item that breaks its schema gets an error of its own. The other items are decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: "#/components/schemas/Question"}
+      responses:
+        "200":
+          description: One result for each item, in the same order.
+          headers: {X-Correlation-Id: {$ref: "#/components/headers/Correlation"}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/Result"}
+        default: {$ref: "#/components/responses/Problem"}
+components:
+  securitySchemes:
+    token: {type: http, scheme: bearer}
+    certificate:
+      type: http
+      scheme: mutual
+      description: A client certificate (mTLS), instead of a token.
+  headers:
+    Correlation:
+      description: Quote it when you report a problem. It is the trace ID if you sent a `traceparent`.
+      schema: {type: string}
+  responses:
+    Problem:
+      description: No decision.
+      headers: {X-Correlation-Id: {$ref: "#/components/headers/Correlation"}}
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Question:
+      type: object
+      additionalProperties: false
+      properties:
+        request_id:
+          type: string
+          maxLength: 64
+          description: Makes it safe to send the same request again. At most 64 bytes.
+        namespace:
+          type: string
+          description: Only needed if the credential is good for several.
+        descriptors:
+          type: object
+          maxProperties: 16
+          description: Who asks, and for what. Names have at most 64 bytes.
+          additionalProperties: {type: string, minLength: 1, maxLength: 256}
+        cost: {type: integer, format: int64, minimum: 1, default: 1}
+    Decision:
+      type: object
+      required: [allowed, reason, limit, remaining, retry_after_ms, policy_id, limits]
+      description: |
+        The numbers at the top are those of the limit that decides: after a refusal the one with the
+        longest wait, else the one with the least left. They are empty if nothing was counted.
+      properties:
+        allowed: {type: boolean}
+        reason:
+          type: string
+          description: More reasons can be added.
+          example: WITHIN_QUOTA
+        limit: {type: integer, format: int64}
+        remaining: {type: integer, format: int64}
+        retry_after_ms: {type: integer, format: int64}
+        policy_id: {type: string}
+        limits:
+          type: array
+          items: {$ref: "#/components/schemas/Limit"}
+    Limit:
+      type: object
+      required: [policy_id, allowed, limit, remaining, retry_after_ms, reset_after_ms]
+      properties:
+        policy_id: {type: string}
+        rule: {type: string, description: "The rule of the policy that gave the numbers, if one did."}
+        allowed: {type: boolean}
+        limit: {type: integer, format: int64}
+        remaining: {type: integer, format: int64}
+        retry_after_ms: {type: integer, format: int64}
+        reset_after_ms: {type: integer, format: int64, description: Until the limit is as if never used.}
+    Result:
+      type: object
+      description: Holds a decision or an error.
+      properties:
+        decision: {$ref: "#/components/schemas/Decision"}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {$ref: "#/components/schemas/Code"}
+            message: {type: string}
+    Problem:
+      type: object
+      required: [type, title, status, code, detail, correlation_id]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {$ref: "#/components/schemas/Code"}
+        detail: {type: string}
+        correlation_id: {type: string}
+    Code:
+      type: string
+      enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, REQUEST_ID_CONFLICT, DEADLINE_EXCEEDED, OVERLOADED, UNAVAILABLE, INTERNAL]

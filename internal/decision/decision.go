@@ -96,21 +96,38 @@ type part struct {
 	err     error
 }
 
+// Plan is a request that was checked and has not counted yet.
+type Plan struct {
+	engine  *Engine
+	counted []policy.Applied
+	parts   []*part
+	known   Decision // the answer, if nothing has to count
+}
+
 // Decide answers a request. After an error that is not policy.ErrInvalid,
 // algorithm.ErrInvalid or algorithm.ErrConflict, the request may have counted.
 func (e *Engine) Decide(ctx context.Context, r Request) (Decision, error) {
-	if len(r.ID) > MaxID || !utf8.ValidString(r.ID) {
-		return Decision{}, fmt.Errorf("%w: a request ID is text of at most %d bytes", policy.ErrInvalid, MaxID)
-	}
-	if r.Cost < 1 {
-		return Decision{}, fmt.Errorf("%w: cost must be at least 1", policy.ErrInvalid)
-	}
-	applied, err := e.policies.Match(r.Descriptors, r.Credential)
+	p, err := e.Plan(r)
 	if err != nil {
 		return Decision{}, err
 	}
+	return p.Decide(ctx)
+}
+
+// Plan checks a request and finds its limits.
+func (e *Engine) Plan(r Request) (*Plan, error) {
+	if len(r.ID) > MaxID || !utf8.ValidString(r.ID) {
+		return nil, fmt.Errorf("%w: a request ID is text of at most %d bytes", policy.ErrInvalid, MaxID)
+	}
+	if r.Cost < 1 {
+		return nil, fmt.Errorf("%w: cost must be at least 1", policy.ErrInvalid)
+	}
+	applied, err := e.policies.Match(r.Descriptors, r.Credential)
+	if err != nil {
+		return nil, err
+	}
 	if len(applied) == 0 {
-		return Decision{Allowed: e.policies.NoPolicyAllows(), Reason: NoPolicy}, nil
+		return &Plan{known: Decision{Allowed: e.policies.NoPolicyAllows(), Reason: NoPolicy}}, nil
 	}
 	counted := applied[:0]
 	for _, a := range applied {
@@ -119,13 +136,36 @@ func (e *Engine) Decide(ctx context.Context, r Request) (Decision, error) {
 		}
 	}
 	if len(counted) == 0 {
-		return Decision{Allowed: true, Reason: Exempt}, nil
+		return &Plan{known: Decision{Allowed: true, Reason: Exempt}}, nil
 	}
-
 	parts, err := e.split(counted, r)
 	if err != nil {
-		return Decision{}, err
+		return nil, err
 	}
+	return &Plan{engine: e, counted: counted, parts: parts}, nil
+}
+
+// Keys are the places that the request changes. Two plans without a common key
+// do not affect each other.
+func (p *Plan) Keys() []string {
+	var keys []string
+	for _, part := range p.parts {
+		for _, c := range part.request.Counts {
+			keys = append(keys, c.Key)
+		}
+		if part.request.Record != "" {
+			keys = append(keys, part.request.Record)
+		}
+	}
+	return keys
+}
+
+// Decide counts. Call it once.
+func (p *Plan) Decide(ctx context.Context) (Decision, error) {
+	if len(p.parts) == 0 {
+		return p.known, nil
+	}
+	e, counted, parts := p.engine, p.counted, p.parts
 	var wg sync.WaitGroup
 	for _, p := range parts[1:] {
 		wg.Go(func() { p.answer, p.err = p.backend.Decide(ctx, p.request) })

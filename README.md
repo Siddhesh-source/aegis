@@ -5,7 +5,7 @@
 
 **A distributed rate limiter in Go, Redis and PostgreSQL that says exactly how far it can be trusted.**
 
-> **Status: early.** Several limits are decided in one step on [Redis](docs/ALGORITHMS.md), or on PostgreSQL where [nothing acknowledged may be lost](docs/CONSISTENCY.md). The node does not serve decisions yet. [Progress](PHASE.md)
+> **Status: early.** Several limits are decided in one step on [Redis](docs/ALGORITHMS.md), or on PostgreSQL where [nothing acknowledged may be lost](docs/CONSISTENCY.md). A node answers over REST and gRPC. When its store is away it says so; [failure modes](docs/CONSISTENCY.md#5-failures) come next. [Progress](PHASE.md)
 
 A limit kept in the memory of each server grows with every server you add. Seki keeps one count for all of them, and has an answer for the day that count is out of reach.
 
@@ -53,13 +53,23 @@ Targets, not results: 10,000 decisions a second on one node, P99 below 5 ms, and
 | [Decisions](docs/DECISIONS.md) · [References](docs/REFERENCES.md) | Why it is like this, and what it learned from others |
 | [Phases](PHASE.md) · [Rules](RULES.md) · [Contributing](CONTRIBUTING.md) | How it is built |
 
-## Run what exists
+## Try it
+
+You need Go and Docker. The [example](examples/dev) allows 3 logins an hour for each user, and 10 requests an hour for each tenant.
 
 ```console
-$ go run ./cmd/seki
-$ curl -i localhost:8080/healthz
-HTTP/1.1 204 No Content
+$ docker run -d -p 127.0.0.1:6379:6379 redis:8.12.2 redis-server --maxmemory-policy noeviction
+$ go run ./cmd/seki -config examples/dev/seki.json
 ```
+
+Ask four times. The fourth answer is a refusal:
+
+```console
+$ curl localhost:8080/v1/decisions -H 'Authorization: Bearer seki_example' \
+    -d '{"descriptors": {"tenant": "t-7", "user": "u-42", "endpoint": "login"}}'
+```
+
+The example has no TLS and a credential that everybody knows. [Operations](docs/OPERATIONS.md#7-configuration) describes a real node.
 
 ## License
 

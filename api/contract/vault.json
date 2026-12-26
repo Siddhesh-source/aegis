@@ -1,0 +1,9 @@
+{
+  "namespace": "vault",
+  "no_policy": "refuse",
+  "policies": [
+    {"id": "opening", "match": {"tenant": "*"},
+     "algorithm": {"type": "sliding_window_log", "limit": 2, "window": "1h"},
+     "profile": "standard", "accounting": "atomic", "on_failure": {"mode": "closed"}}
+  ]
+}
