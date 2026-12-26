@@ -132,6 +132,24 @@ The service reports it with `POST /v1/signals` and `{"policy_id": "search", "val
 - **A person can decide** with `"fixed": 0.6`. As a change of the policy, it is audited and can be rolled back.
 - It needs the profile `standard`, and any algorithm but the log.
 
+### Shares of one limit
+
+Tenants or classes of traffic can compete for one limit by weight:
+
+```json
+"match": {"tenant": "*"},
+"shares": {"by": "tenant", "members": {"gold": {"weight": 3, "reserve": 0.2}}}
+```
+
+All values of `tenant` count together here. Others have the weight 1 and no reserve.
+
+- **Time goes in rounds,** as long as the burst takes to refill, and at least a second. Each round divides the limit by weight and by what each member asked for in the round before. What nobody asked for is lent to whoever comes first, for one round.
+- **A reserve** is a part of the limit that nobody else gets, also while it is unused. So it is there at once.
+- **Nobody starves:** refused requests count as demand. A new member may have to wait for the next round during a flood, and one request is kept for whoever asks seldom.
+- **The limit itself decides after that,** so shares can refuse and never allow more.
+- For priorities, use a descriptor such as `class`. Callers send descriptors, so your service must set it, not its users.
+- It needs the profile `standard`, one limit that refills, and no rules. A decision takes two calls to Redis. Beyond 1,000 members in 30 rounds, further ones share one place.
+
 ### Managing them
 
 Operators have an address, credentials and roles of their own. [`api/control.yaml`](../api/control.yaml) is the contract.

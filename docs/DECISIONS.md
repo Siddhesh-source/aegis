@@ -362,3 +362,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** the third. The service reports a number for which high is bad. The script smooths it and moves a share of the limit, at most once in a pause: down by a fifth, up by a twentieth.
 **Why:** nobody has to be elected, and all nodes read the same. Seki does not see the service itself, so it cannot measure its delay. Falling fast and rising slowly is how TCP finds its rate. The dead zone is wider than a step up, so the share comes to rest.
 **Cost:** a service must send something. The share is one for the whole policy, not one for each key.
+
+### D-057 · Priorities and fair shares are one mechanism, before the limit
+2026-12-27
+**Context:** a noisy tenant must not take the capacity of others, and an important class needs its part at once.
+**Options:** two features, one with classes and one with weights; one with weights and reserves. Inside the script of the limit, or before it.
+**Choice:** one, before the limit. A script divides each round by weight and demand, after it has set the reserves aside. Whoever passes goes on to the limit.
+**Why:** a class with a reserve is a member with a reserve. The scripts of the limits stay as they were proven, and a mistake in the shares cannot let too much through. A flood is refused with one call.
+**Cost:** a second call for what is allowed. Demand is known one round late, so a new member may wait that long. An unused reserve is not used by anybody.
