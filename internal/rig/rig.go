@@ -28,6 +28,7 @@ import (
 type Rig struct {
 	Redis   []string
 	Cluster bool
+	Control string // DSN of the store of policies, instead of files
 
 	folder, token string
 	policies      []string
@@ -98,10 +99,20 @@ func (r *Rig) With(ctx context.Context, n, cores int, f func(*Nodes) error) erro
 	all := &Nodes{token: r.token}
 	for i := range n {
 		addr, admin := fmt.Sprintf("127.0.0.1:%d", 18081+i), fmt.Sprintf("127.0.0.1:%d", 18091+i)
-		config, err := json.Marshal(map[string]any{
+		settings := map[string]any{
 			"listen":    map[string]string{"rest": "127.0.0.1:0", "grpc": addr, "admin": admin},
 			"plaintext": true, "redis": map[string]any{"addresses": r.Redis, "cluster": r.Cluster, "pool": 64},
-			"key_secret_file": "key", "clients": "clients.json", "policies": r.policies, "drain": "0s"})
+			"key_secret_file": "key", "clients": "clients.json", "drain": "0s"}
+		if r.Control == "" {
+			settings["policies"] = r.policies
+		} else {
+			if err := os.WriteFile(filepath.Join(r.folder, "control.dsn"), []byte(r.Control), 0o600); err != nil {
+				return err
+			}
+			name := fmt.Sprint("node", i)
+			settings["control"] = map[string]string{"dsn_file": "control.dsn", "snapshots": name, "name": name}
+		}
+		config, err := json.Marshal(settings)
 		if err != nil {
 			return err
 		}
