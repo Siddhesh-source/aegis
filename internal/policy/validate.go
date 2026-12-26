@@ -47,6 +47,7 @@ type Compiled struct {
 	set      Set
 	policies []compiled
 	hash     []byte
+	shadow   int64 // a version whose keys are apart, or 0
 }
 
 type compiled struct {
