@@ -35,6 +35,7 @@ import (
 const (
 	redisImage    = "redis:8.12.2"
 	postgresImage = "postgres:18.7"
+	envoyImage    = "envoyproxy/envoy:v1.40.0"
 	proxyImage    = "ghcr.io/shopify/toxiproxy:2.13.0"
 )
 
@@ -65,6 +66,19 @@ func Postgres(t testing.TB) *Backend {
 		// It starts twice: once to set itself up.
 		wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
 		"postgres")
+}
+
+// Envoy starts a real Envoy on the network of this machine, and returns the
+// address of its listener. config gets the port for it.
+func Envoy(t testing.TB, config func(port string) string) string {
+	t.Helper()
+	ports, addrs, _ := samePorts(t, 1)
+	c, err := testcontainers.Run(t.Context(), envoyImage, testcontainers.WithCmd("envoy", "--config-yaml", config(ports[0])),
+		testcontainers.WithHostConfigModifier(func(h *container.HostConfig) { h.NetworkMode = "host" }),
+		testcontainers.WithWaitStrategy(wait.ForLog("starting main dispatch loop")))
+	testcontainers.CleanupContainer(t, c)
+	must(t, "start Envoy", err)
+	return addrs[0]
 }
 
 // DSN is the connection string of a PostgreSQL backend.
