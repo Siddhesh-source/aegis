@@ -140,13 +140,16 @@ func (d Descriptor) validate() error {
 
 // guarantees checks what CONSISTENCY.md does not allow together.
 func (p *Policy) guarantees(b Backend, bad func(string, string, ...any)) {
-	if !slices.Contains([]Profile{Standard, Strict}, p.Profile) {
-		bad("BAD_VALUE", "profile is standard or strict")
+	if !slices.Contains([]Profile{Standard, Strict, Leased}, p.Profile) {
+		bad("BAD_VALUE", "profile is standard, strict or leased")
 	} else if !slices.Contains(b.Profiles, p.Profile) {
 		bad("PROFILE_UNAVAILABLE", "no backend here offers the profile %s", p.Profile)
 	}
 	if p.Accounting != Atomic && p.Accounting != Compensated {
 		bad("BAD_VALUE", "accounting is atomic or compensated")
+	}
+	if p.Profile == Leased && p.Accounting == Atomic {
+		bad("LEASED_NEEDS_COMPENSATED", "a budget of one limit cannot be spent in one step with another limit; use compensated accounting")
 	}
 	switch f := p.OnFailure; f.Mode {
 	case "open", "closed", "local":
@@ -224,6 +227,9 @@ func (s *Set) rules(p *Policy, bad func(string, string, ...any)) []rule {
 				bad("BAD_LIMIT", "%v", err)
 			} else if p.Profile == Strict && c.limit.Kind == algorithm.SlidingLog && c.limit.Count > algorithm.MaxLogSQL {
 				bad("BAD_LIMIT", "a strict log holds at most %d requests; use %s or %s", algorithm.MaxLogSQL, algorithm.GCRA, algorithm.SlidingCounter)
+			} else if p.Profile == Leased && (c.limit.Kind == algorithm.SlidingLog || c.limit.Kind == algorithm.SlidingCounter) {
+				bad("LEASED_NEEDS_ANOTHER_ALGORITHM", "a budget is counted earlier than it is spent, which a sliding window cannot allow; use %s, %s or %s",
+					algorithm.GCRA, algorithm.TokenBucket, algorithm.FixedWindow)
 			} else if share := p.OnFailure.Share; p.OnFailure.Mode == "local" && p.Profile != Strict && share > 0 && share <= 1 {
 				if c.local, err = c.limit.Share(share); err != nil {
 					bad("BAD_LIMIT", "the local share: %v", err)
