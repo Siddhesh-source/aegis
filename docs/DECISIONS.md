@@ -316,3 +316,10 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Options:** an error; `OVER_LIMIT`.
 **Choice:** `OVER_LIMIT`. A policy that fails closed stays closed, whatever Envoy is set to.
 **Cost:** the caller sees a `429` where our own middleware sends a `503`.
+
+### D-051 · The guide was not tried by newcomers
+2026-12-26
+**Context:** T7 wanted one person for each language who had never seen Seki. Nobody was there.
+**Options:** keep the ticket open; let somebody who knows Seki do it.
+**Choice (owner):** the second. The guide was followed word by word from a fresh clone: 54 seconds for all four languages, with the packages already downloaded. Then Seki replaced the limits of a booking engine. With three servers, 5 of 30 guesses came through instead of 15, and reads went on while Redis was stopped.
+**Cost:** we do not know whether 15 minutes are enough for a newcomer, and claim nothing about it. The first real use found what the guide did not: the install command fetched an old version, a required setting was not named, and the Go SDK raises the versions of shared libraries.

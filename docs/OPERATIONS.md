@@ -97,8 +97,8 @@ One node at a time. A new version reads the state and the policies of the versio
 |---|---|
 | `listen.admin` | `/healthz`, `/readyz` and `/metrics`, without credentials. Keep it private |
 | `tls` | Or `"plaintext": true`, which has to be said |
-| `redis` | `master` for Sentinel, `"cluster": true` for a Redis Cluster |
-| `postgres` | For strict policies. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not |
+| `redis` | `addresses` and `pool` are required. `master` for Sentinel, `"cluster": true` for a Redis Cluster |
+| `postgres` | For strict policies. `pool` is required. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not |
 | `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
 | `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start. Or use `control` |
