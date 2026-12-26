@@ -295,7 +295,7 @@ func TestWhoGetsIn(t *testing.T) {
 			}
 			c.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &pair, nil }
 		}
-		for name, over := range map[string]asker{"REST": overREST(t, n, c), "gRPC": overGRPC(t, n, c)} {
+		for name, over := range map[string]asker{"REST": overREST(t, n, c), "gRPC": overGRPC(t, n, c), "Go": overSDK{t, n.GRPC, c}} {
 			d, err := over.decide(t.Context(), k.token, question{})
 			got := d.Error
 			if err != nil {

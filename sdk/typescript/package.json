@@ -1,0 +1,13 @@
+{
+  "name": "@siddhesh-source/seki",
+  "version": "0.1.0",
+  "description": "Client of the Seki rate limiter",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/Siddhesh-source/seki.git", "directory": "sdk/typescript"},
+  "type": "module",
+  "exports": {"types": "./dist/index.d.ts", "default": "./dist/index.js"},
+  "files": ["dist"],
+  "engines": {"node": ">=20"},
+  "scripts": {"prepack": "tsc"},
+  "devDependencies": {"@types/node": "22.20.8", "typescript": "7.1.2"}
+}

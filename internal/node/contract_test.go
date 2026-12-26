@@ -63,59 +63,77 @@ func (e expected) compare(t *testing.T, got reply) {
 	}
 }
 
-// The same cases, with the same answers, over both interfaces.
-func TestContract(t *testing.T) {
+func readContract(t *testing.T) contractText {
+	t.Helper()
 	text, err := os.ReadFile("../../api/contract/cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := prepare(t, testenv.Redis(t).Addr)
-	var c contract
-	if err := json.Unmarshal(text, &c); err != nil {
+	return text
+}
+
+// contractText is the file, where RUN is not replaced yet.
+type contractText []byte
+
+func (c contractText) read(t *testing.T, run string) (out contract) {
+	t.Helper()
+	if err := json.Unmarshal(bytes.ReplaceAll(c, []byte("RUN"), []byte(run)), &out); err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// clients gives a node the clients of the contract, and returns their tokens.
+func (c contractText) clients(s *setup) map[string]string {
 	tokens := map[string]string{}
 	var entries []object
-	for _, k := range c.Clients {
+	for _, k := range c.read(s.t, "").Clients {
 		entry, token := client(k.Name, k.Namespaces...)
 		entries, tokens[k.Name] = append(entries, entry), token
 	}
 	s.json("clients.json", object{"clients": entries})
+	return tokens
+}
+
+// The same cases, with the same answers, over both interfaces and the Go SDK.
+func TestContract(t *testing.T) {
+	c := readContract(t)
+	s := prepare(t, testenv.Redis(t).Addr)
+	tokens := c.clients(s)
 	n := s.running()
 	web := overREST(t, n, nil)
 	web.check = follows(t, "openapi.yaml")
-	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil)} {
-		t.Run(name, func(t *testing.T) {
-			var c contract // with values of its own
-			if err := json.Unmarshal(bytes.ReplaceAll(text, []byte("RUN"), []byte(name)), &c); err != nil {
+	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil), "Go": overSDK{t, n.GRPC, nil}} {
+		t.Run(name, func(t *testing.T) { c.run(t, name, over, tokens) })
+	}
+}
+
+// run takes the cases in order. name keeps its limits apart from other runs.
+func (c contractText) run(t *testing.T, name string, over asker, tokens map[string]string) {
+	for _, k := range c.read(t, name).Cases {
+		t.Run(k.Name, func(t *testing.T) {
+			token := tokens[k.Client]
+			if k.Bearer != nil {
+				token = *k.Bearer
+			}
+			if k.Request != nil {
+				got, err := over.decide(t.Context(), token, *k.Request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				k.compare(t, got)
+				return
+			}
+			all, failed, err := over.batch(t.Context(), token, k.Batch)
+			if err != nil {
 				t.Fatal(err)
 			}
-			for _, k := range c.Cases {
-				t.Run(k.Name, func(t *testing.T) {
-					token := tokens[k.Client]
-					if k.Bearer != nil {
-						token = *k.Bearer
-					}
-					if k.Request != nil {
-						got, err := over.decide(t.Context(), token, *k.Request)
-						if err != nil {
-							t.Fatal(err)
-						}
-						k.compare(t, got)
-						return
-					}
-					all, failed, err := over.batch(t.Context(), token, k.Batch)
-					if err != nil {
-						t.Fatal(err)
-					}
-					k.compare(t, failed)
-					if len(all) != len(k.Results) {
-						t.Fatalf("%d results, want %d", len(all), len(k.Results))
-					}
-					for i, want := range k.Results {
-						want.compare(t, all[i])
-					}
-				})
+			k.compare(t, failed)
+			if len(all) != len(k.Results) {
+				t.Fatalf("%d results, want %d", len(all), len(k.Results))
+			}
+			for i, want := range k.Results {
+				want.compare(t, all[i])
 			}
 		})
 	}

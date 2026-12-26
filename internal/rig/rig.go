@@ -22,6 +22,7 @@ import (
 
 	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/service"
+	seki "github.com/Siddhesh-source/seki/sdk/go"
 )
 
 // Rig can start nodes.
@@ -76,6 +77,7 @@ type Nodes struct {
 	Admin   []string // host:port of their metrics
 	Clients []pb.DecisionServiceClient
 	token   string
+	addr    string // of the first node
 }
 
 // connections to each node.
@@ -85,6 +87,11 @@ const connections = 4
 func (n *Nodes) Client(i int) pb.DecisionServiceClient {
 	nodes := len(n.Admin)
 	return n.Clients[i%nodes*connections+i/nodes%connections]
+}
+
+// SDK returns a client of sdk/go for the first node. Its fallback refuses.
+func (n *Nodes) SDK() (*seki.Client, error) {
+	return seki.New(seki.Options{Address: n.addr, Token: n.token, Plaintext: true, Fallback: seki.Closed(), Timeout: time.Second})
 }
 
 // Sign adds the credential.
@@ -132,6 +139,9 @@ func (r *Rig) With(ctx context.Context, n, cores int, f func(*Nodes) error) erro
 		}()
 		if err := listening(ctx, addr); err != nil {
 			return err
+		}
+		if i == 0 {
+			all.addr = addr
 		}
 		all.Admin = append(all.Admin, admin)
 		for range connections {

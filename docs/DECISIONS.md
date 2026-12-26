@@ -302,3 +302,17 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Options:** wait for another machine; ask again.
 **Choice:** ask again while the clock runs on, so that a stall makes the result worse. Requests without a decision are published, and more than 1% of them stop the run. A node that mixes versions or goes back still does. The target stays.
 **Cost:** a rule became looser after a run had failed. The second official run was measured with it, on the branch `ticket/6-benchmark`; the program reaches `main` with the next ticket.
+
+### D-049 · Three SDKs speak REST
+2026-12-26
+**Context:** gRPC brings several packages into a program in Java, Python and TypeScript, and they can clash with its own.
+**Options:** gRPC everywhere; REST everywhere; gRPC in Go only.
+**Choice:** gRPC in Go, where the protocol costs one module, and REST elsewhere. Python and TypeScript need no other package, Java needs Gson.
+**Cost:** a load balancer has to spread the REST connections. The clients do not take turns between addresses.
+
+### D-050 · A failure mode that refuses is `OVER_LIMIT` for Envoy
+2026-12-26
+**Context:** the protocol of Envoy knows no "refused, but not for the quota". After an error, Envoy lets the request pass unless it is told not to.
+**Options:** an error; `OVER_LIMIT`.
+**Choice:** `OVER_LIMIT`. A policy that fails closed stays closed, whatever Envoy is set to.
+**Cost:** the caller sees a `429` where our own middleware sends a `503`.
