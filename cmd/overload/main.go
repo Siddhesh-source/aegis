@@ -69,7 +69,10 @@ func run(ctx context.Context) error {
 		return evidence.Save(evidence.Result{Target: target, Commit: commit, Machine: *machine, Topology: *topology,
 			Command: "go run ./cmd/overload " + strings.Join(os.Args[1:], " "), Offered: offered, Runs: runs}, raw)
 	}
-	return outages(ctx, o, save)
+	if err := outages(ctx, o, save); err != nil {
+		return err
+	}
+	return floods(ctx, o, save)
 }
 
 type saver func(target string, offered float64, runs []float64, raw any) error
