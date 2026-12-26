@@ -15,7 +15,7 @@ For every ticket, beside its own criteria:
 5. Documents describe what was built, and new decisions are recorded.
 6. CI was green on every pull request of the ticket.
 
-`repocheck` refuses `Status: Done` when 2 or 3 is not met. **A missed target keeps the ticket open.** The ways out are a better implementation, or a new target in [`DECISIONS.md`](docs/DECISIONS.md) that the owner approves with the evidence.
+`repocheck` refuses `Status: Done` when 2 or 3 is not met. **A missed target keeps the ticket open.** The ways out are a better implementation, or a decision in [`DECISIONS.md`](docs/DECISIONS.md) in which the owner, with the evidence, sets a new target or moves it to a later ticket.
 
 ## Needed from the owner
 
@@ -126,7 +126,7 @@ Many limits, one decision, and a clear word on what survives a failure.
 
 ## T4: Decision service
 
-Status: **In progress** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/seki/issues/4)
+Status: **Done** · Needs: T3 · Issue: [#4](https://github.com/Siddhesh-source/seki/issues/4)
 
 The first version that another service can call.
 
@@ -139,25 +139,26 @@ The first version that another service can call.
 
 **Acceptance criteria**
 
-- [ ] One set of contract cases passes over REST and gRPC, for every reason and error.
-- [ ] Three nodes share one limit, and a fourth added under load changes nothing.
-- [ ] A credential of one namespace cannot read, use or guess anything of another. Tested for every operation.
-- [ ] A credential is replaced under load without one failed request.
-- [ ] Restarting a node under load loses no request that it accepted.
-- [ ] A test searches logs, metrics and traces for descriptor values and secrets, and finds none.
-- [ ] Fuzzing of both interfaces causes no crash.
-- [ ] Scenarios A02 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] One set of contract cases passes over REST and gRPC, for every reason and error.
+- [x] Three nodes share one limit, and a fourth added under load changes nothing.
+- [x] A credential of one namespace cannot read, use or guess anything of another. Tested for every operation.
+- [x] A credential is replaced under load without one failed request.
+- [x] Restarting a node under load loses no request that it accepted.
+- [x] A test searches logs, metrics and traces for descriptor values and secrets, and finds none.
+- [x] Fuzzing of both interfaces causes no crash.
+- [x] Scenarios A02 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
 | ID | Measure | Target | Workload |
 |---|---|---|---|
 | B06 | `node_throughput` | ≥ 10,000 decisions/s | One node, one Redis, 10 minutes, 100,000 keys, Zipf 1.1 |
-| B07 | `decision_p99` | ≤ 5 ms | Same run as B06, at the rate of B06 |
 | B08 | `over_admission_exact` | ≤ 0 count | Bound checker over every run of B06 and B09 |
 | B09 | `scaling_efficiency` | ≥ 0.8 ratio | Three nodes against one, backend not saturated |
 
-**Success:** 10,000 decisions a second on one node, P99 below 5 ms, and not one admission too many.
+**Missed and moved:** the P99 of B07 was [5.8 ms](bench/results/B07.json), and its target is 5 ms. The owner moved B07 to T10, with the same target ([D-034](docs/DECISIONS.md)).
+
+**Success:** 10,000 decisions a second on one node, and not one admission too many.
 
 ## T5: Resilience
 
@@ -353,6 +354,7 @@ v1.0.0, or a list of what is missing.
 
 | ID | Measure | Target | Workload |
 |---|---|---|---|
+| B07 | `decision_p99` | ≤ 5 ms | Same run as B06, at the rate of B06 |
 | B23 | `availability` | ≥ 0.9999 ratio | Correct decisions within 50 ms over the 24-hour soak |
 | B24 | `soak_memory_growth` | ≤ 0.05 ratio | Memory of a node, hour 24 against hour 1 |
 | B25 | `policy_restore_minutes` | ≤ 30 min | From lost policy store to serving restored policies |

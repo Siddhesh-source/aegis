@@ -37,7 +37,9 @@ flowchart LR
 | **Interfaces** | REST, gRPC, Envoy; SDKs for Go, Java, Python and TypeScript |
 | **Operation** | Kubernetes, metrics, traces, runbooks, signed releases |
 
-Targets, not results: 10,000 decisions a second on one node, P99 below 5 ms, and not one admission too many from an exact algorithm while its store is healthy. [All targets](bench/targets.json)
+One node answered [11,000 decisions a second](bench/results/B06.json) for ten minutes, three times, with [not one admission too many](bench/results/B08.json). Three nodes did [87%](bench/results/B09.json) of three times the work of one. All of it ran on one laptop.
+
+**One target is missed:** 99% of decisions should take at most 5 ms, and the median of three runs was [5.8 ms](bench/results/B07.json). v1 does not ship until that is met. [All targets](bench/targets.json)
 
 ## Documents
 

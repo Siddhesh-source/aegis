@@ -38,33 +38,33 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-RES-3 | Load shedding with bounded queues | 6 | T5 | Planned | |
 | R-RES-4 | Budget of new keys and memory | 6, 10 | T5 | Planned | |
 | R-RES-5 | Last valid policies, also after a restart | 6, 7 | T6 | Planned | |
-| R-RES-6 | Graceful shutdown and draining | 6, 14 | T4 | Planned | |
+| R-RES-6 | Graceful shutdown and draining | 6, 14 | T4 | Proven | `TestRestartUnderLoad` and `TestStopWaitsForRequests` in [this test](../internal/node/node_test.go) |
 | R-CTL-1 | Policy versions, optimistic concurrency, no restart, atomic swap | 7 | T6 | Planned | |
 | R-CTL-2 | Rollback, propagation status, detection of stale nodes | 7 | T6 | Planned | |
 | R-CTL-3 | Shadow and canary | 4, 7 | T6 | Planned | |
 | R-CTL-4 | Roles and audit | 7, 10 | T6 | Planned | |
 | R-CTL-5 | Command line tool | 7 | T6 | Planned | |
 | R-ADV-1 | Hot keys found and eased; hybrid limits | 8.1 | T8 | Planned | |
-| R-ADV-2 | Batches | 8.2 | T4 | Planned | |
+| R-ADV-2 | Batches | 8.2 | T4 | Proven | [Order and time of a batch](../internal/service/service_test.go), [contract](../internal/node/contract_test.go) |
 | R-ADV-3 | Limits on work in progress | 8.3 | T8 | Planned | |
 | R-ADV-4 | Quota leases with fencing and recovery | 8.4 | T8 | Planned | |
 | R-ADV-5 | Several regions, strict and by budget | 8.5 | T9 | Planned | |
 | R-ADV-6 | Adaptive limits | 8.6 | T9 | Planned | |
 | R-ADV-7 | Priorities and fair shares | 8.7 | T9 | Planned | |
-| R-API-1 | REST with OpenAPI | 9 | T4 | Planned | |
-| R-API-2 | gRPC with versioned protobuf | 9 | T4 | Planned | |
+| R-API-1 | REST with OpenAPI | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [OpenAPI](../api/openapi.yaml) |
+| R-API-2 | gRPC with versioned protobuf | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [protobuf](../api/proto/seki/v1/decision.proto) |
 | R-API-3 | Envoy rate limit service | 9 | T7 | Planned | |
 | R-API-4 | Go middleware for HTTP and gRPC | 9 | T7 | Planned | |
 | R-SDK-1 | Go SDK | 9 | T7 | Planned | |
 | R-SDK-2 | Java SDK | 9 | T7 | Planned | |
 | R-SDK-3 | Python SDK | 9 | T7 | Planned | |
 | R-SDK-4 | TypeScript SDK | 9 | T7 | Planned | |
-| R-SEC-1 | TLS, mTLS, client credentials and their rotation | 10 | T4 | Planned | |
-| R-SEC-2 | Separation of tenants on every operation | 10 | T4 | Planned | |
-| R-SEC-3 | Bounded input | 10 | T4 | Planned | |
+| R-SEC-1 | TLS, mTLS, client credentials and their rotation | 10 | T4 | Proven | `TestWhoGetsIn` and `TestRotationUnderLoad` in [this test](../internal/node/node_test.go) |
+| R-SEC-2 | Separation of tenants on every operation | 10 | T4 | Proven | `TestNamespacesAreSeparate` in [this test](../internal/node/node_test.go) |
+| R-SEC-3 | Bounded input | 10 | T4 | Proven | [Bad input](../internal/node/contract_test.go), [fuzzing](../internal/service/service_test.go) |
 | R-SEC-4 | Trusted proxies | 10 | T7 | Planned | |
 | R-SEC-5 | Scans, SBOM, signatures, way to report a weakness | 10, 14 | T10 | Planned | |
-| R-OBS-1 | Metrics, traces, JSON logs, health checks | 12 | T4 | Planned | |
+| R-OBS-1 | Metrics, traces, JSON logs, health checks | 12 | T4 | Proven | `TestNothingLeaks` and `TestHealth` in [this test](../internal/node/node_test.go) |
 | R-OBS-2 | Dashboards, service targets, tested alarms | 12 | T10 | Planned | |
 | R-PRF-1 | Load rig, reproducible reports, regression gate | 11 | T1 | Proven | [Rig](../internal/load/load_test.go), [B01](../bench/results/B01.json), [gate](../cmd/repocheck/repocheck_test.go) |
 | R-PRF-2 | Final performance report, profiles before and after | 11 | T10 | Planned | |
@@ -82,7 +82,7 @@ Described in [`PROOF.md`](PROOF.md) §2.
 | ID | Requirement | Spec § | Ticket | Status | Evidence |
 |---|---|---|---|---|---|
 | A01 | Scenario A01 | 13 | T2 | Proven | `ConcurrentRequests` in [this test](../internal/algorithm/redis_test.go) |
-| A02 | Scenario A02 | 13 | T4 | Planned | |
+| A02 | Scenario A02 | 13 | T4 | Proven | `TestNodesShareOneLimit` in [this test](../internal/node/node_test.go), [B08](../bench/results/B08.json) |
 | A03 | Scenario A03 | 13 | T3 | Proven | `TestLostAnswers` in [this test](../internal/decision/decision_test.go) |
 | A04 | Scenario A04 | 13 | T3 | Proven | `TestSeveralLimits` in [this test](../internal/decision/decision_test.go), [refusals](../internal/policy/policy_test.go) |
 | A05 | Scenario A05 | 13 | T5 | Planned | |

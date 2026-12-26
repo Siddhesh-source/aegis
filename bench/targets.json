@@ -5,7 +5,7 @@
   {"id": "B04", "ticket": "T3", "metric": "round_trips_per_decision", "unit": "count", "kind": "max", "value": 1, "source": "ours", "workload": "Four limits in one partition, warm script cache"},
   {"id": "B05", "ticket": "T3", "metric": "strict_throughput", "unit": "decisions/s", "kind": "min", "value": 1000, "source": "ours", "workload": "PostgreSQL with synchronous standby, 10,000 keys, even traffic"},
   {"id": "B06", "ticket": "T4", "metric": "node_throughput", "unit": "decisions/s", "kind": "min", "value": 10000, "source": "specification", "workload": "One node, one Redis, 10 minutes, 100,000 keys, Zipf 1.1"},
-  {"id": "B07", "ticket": "T4", "metric": "decision_p99", "unit": "ms", "kind": "max", "value": 5, "source": "specification", "workload": "Same run as B06, at the rate of B06"},
+  {"id": "B07", "ticket": "T10", "metric": "decision_p99", "unit": "ms", "kind": "max", "value": 5, "source": "specification", "workload": "Same run as B06, at the rate of B06"},
   {"id": "B08", "ticket": "T4", "metric": "over_admission_exact", "unit": "count", "kind": "max", "value": 0, "source": "specification", "workload": "Bound checker over every run of B06 and B09"},
   {"id": "B09", "ticket": "T4", "metric": "scaling_efficiency", "unit": "ratio", "kind": "min", "value": 0.8, "source": "ours", "workload": "Three nodes against one, backend not saturated"},
   {"id": "B10", "ticket": "T5", "metric": "backend_loss_worst_ms", "unit": "ms", "kind": "max", "value": 50, "source": "ours", "workload": "Slowest answer while Redis hangs, at half of B06"},
