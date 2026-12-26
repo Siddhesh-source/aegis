@@ -1,0 +1,7 @@
+# Only what the programs are made of.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!sdk/go
