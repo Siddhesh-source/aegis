@@ -13,9 +13,8 @@ Each appears in the ticket that needs it. Names may change; the borders should n
 | `policy` | Descriptors, matching, validation, keys | T3 |
 | `decision` | Finds the limits of a request, and counts on all or none | T3 |
 | `storage` | The contract of a backend, and its implementations | T3 |
-| `service` | REST, gRPC, batches, credentials, shedding | T4 |
+| `service` | REST, gRPC, the protocol of Envoy, batches, credentials, shedding | T4 |
 | `resilience` | Gate before a backend, local counting, budget of new keys | T5 |
 | `control` | Versions, snapshots, roles, audit, the API for operators | T6 |
-| `envoy` | Rate limit service protocol | T7 |
 | `lease` | Budgets and work in progress, with fencing | T8 |
 | `region`, `adaptive`, `fairness` | As named | T9 |

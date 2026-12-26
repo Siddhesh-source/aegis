@@ -155,7 +155,31 @@ Go, Java, Python and TypeScript, with the same behaviour and one shared set of c
 
 ## 7. Envoy
 
-Seki serves `ShouldRateLimit` of `envoy.service.ratelimit.v3`. Envoy's domain names a namespace, bound to the client certificate. A descriptor becomes a set of descriptors in Seki, and `hits_addend` becomes the cost. If any descriptor is over its limit, the answer is `OVER_LIMIT`. T7 pins the protocol version and lists every field that is not supported.
+Seki serves `ShouldRateLimit` of `envoy.service.ratelimit.v3` on its gRPC port. It is tested with Envoy 1.40.0. Envoy shows a client certificate, or sends a token as initial metadata.
+
+| Field of the request | In Seki |
+|---|---|
+| `domain` | The namespace. It is required, and the credential has to be good for it |
+| `descriptors` | At least 1 and at most 100. Each is a request of its own: two that match the same policy count twice |
+| `descriptors.entries` | The set of descriptors. Their order does not matter. The same key twice is refused |
+| `descriptors.hits_addend` | The cost. It goes before that of the request, and 0 is refused |
+| `hits_addend` | The cost of descriptors without their own. 0 stands for 1 |
+| `descriptors.limit` | Refused. Limits belong into a policy |
+| `descriptors.is_negative_hits` | Refused if it is set |
+
+If any descriptor is refused, the answer is `OVER_LIMIT`, with `Retry-After` and `Cache-Control: no-store` for the caller. The other descriptors have counted all the same.
+
+| Field of the answer | In Seki |
+|---|---|
+| `overall_code`, `statuses.code`, `statuses.limit_remaining`, `statuses.duration_until_reset` | Set |
+| `response_headers_to_add` | Set with `OVER_LIMIT` |
+| `statuses.current_limit` | Empty: not every algorithm has a number for a unit of time. So Envoy adds no `X-RateLimit` headers |
+| `request_headers_to_add`, `raw_body`, `dynamic_metadata`, `quota` | Empty |
+
+Two things to know about Envoy:
+
+- After an error it lets requests pass, unless `failure_mode_deny` is set. If the failure mode of a policy refuses, that is no error but `OVER_LIMIT`, and the caller sees a `429`.
+- A weight (`hits_addend`) on a route counts only in `typed_per_filter_config`. In the older `rate_limits` of a route, Envoy ignores it without a word.
 
 ## 8. Limits of a request
 
