@@ -1,0 +1,95 @@
+{{- $config := include "seki.config" . | fromJson }}
+{{- if not .Values.secret }}{{ fail "needs the name of a secret with key and clients.json" }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "seki.name" . }}
+  labels: {{- include "seki.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "seki.pods" . | nindent 6 }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {{- include "seki.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print .Template.BasePath "/config.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # drain, 10 seconds to finish, and some to spare
+      terminationGracePeriodSeconds: {{ add 15 (trimSuffix "s" $config.drain | int) }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      tolerations:
+        # Nodes keep nothing that is worth waiting for: if a machine is lost,
+        # they start elsewhere after half a minute instead of five.
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+        {{- with .Values.tolerations }}{{ toYaml . | nindent 8 }}{{ end }}
+      topologySpreadConstraints:
+        {{- range tuple "kubernetes.io/hostname" "topology.kubernetes.io/zone" }}
+        - topologyKey: {{ . }}
+          maxSkew: 1
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "seki.pods" $ | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]
+        {{- end }}
+      containers:
+        - name: seki
+          image: "{{ .Values.image.repository }}{{ with .Values.image.digest }}@{{ . }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports:
+            - {name: rest, containerPort: 8080}
+            - {name: grpc, containerPort: 8081}
+            - {name: admin, containerPort: 9090}
+            {{- if and $config.control ($config.control).listen }}
+            - {name: control, containerPort: {{ $config.control.listen | splitList ":" | last }}}
+            {{- end }}
+          # Alive only says that the process answers. A node whose Redis is
+          # away must not be restarted: its failure modes decide.
+          startupProbe: {httpGet: {path: /healthz, port: admin}, periodSeconds: 1, failureThreshold: 60}
+          livenessProbe: {httpGet: {path: /healthz, port: admin}, periodSeconds: 10, timeoutSeconds: 5}
+          readinessProbe: {httpGet: {path: /readyz, port: admin}, periodSeconds: 2, failureThreshold: 1}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/seki, readOnly: true}
+            - {name: state, mountPath: /var/lib/seki}
+      volumes:
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: {{ include "seki.name" . }}
+                  items:
+                    - {key: seki.json, path: seki.json}
+                    {{- range $name, $_ := .Values.policies }}
+                    - {key: {{ $name }}.json, path: policies/{{ $name }}.json}
+                    {{- end }}
+              - secret: {name: {{ .Values.secret }}}
+        # The last good policies. They outlive a crash, not the pod.
+        - name: state
+          emptyDir: {sizeLimit: 64Mi}
