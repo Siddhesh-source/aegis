@@ -338,3 +338,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** the second. A grant is one decision with the cost of the whole budget. Its record has a random name and lives as long as the budget. Giving back the rest is the return that exists, with a smaller cost.
 **Why:** nothing new counts, so all proofs of the algorithms still hold. A rising number protects a system that compares holders. Here only the backend looks, and it has forgotten the name.
 **Cost:** what a node returns to a limit that refills is worth less with every moment, because the limit has refilled meanwhile. So a crash and a quiet node waste up to one second of what the node needed.
+
+### D-054 · Places for work in progress live in Redis and fail closed
+2026-12-26
+**Context:** at most so many exports at once. Holders crash, pause and lose answers.
+**Options:** another algorithm in a policy; a list and calls of their own. Redis, PostgreSQL, or both.
+**Choice:** a list and calls of their own, in Redis. The ID of a place is signed and names its key, so nothing else has to be stored. The fencing number is the time of Redis or the last number plus one, whichever is larger.
+**Why:** a decision has no end, and a place has. A signed ID works on every node and in one namespace only. A number from the time goes on rising after Redis has lost everything.
+**Cost:** no `strict` places: a failover can forget holders. No failure mode either, because allowing by guess could let too many work.
