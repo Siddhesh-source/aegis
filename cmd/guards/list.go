@@ -246,4 +246,8 @@ var guards = []guard{
 		"if now.Revision != replaces {", "if false {", "TestConflict", "./internal/control"},
 	{"the history of changes is never edited", "internal/control/schema.sql",
 		"RAISE EXCEPTION 'seki: the history of changes is never edited';", "RETURN NULL;", "TestHistoryStays", "./internal/control"},
+	{"a node starts only with a whole snapshot", "internal/control/snapshot.go",
+		"hex.EncodeToString(h[:]) != string(sum)", "hex.EncodeToString(h[:]) != string(sum) && len(sum) > 1000", "TestFollow", "./internal/control"},
+	{"a damaged version is not used", "internal/control/change.go",
+		"string(h[:]) != string(sum)", "len(h)+len(sum) == 0", "TestFollow", "./internal/control"},
 }
