@@ -41,7 +41,7 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 | `seki_lease_requests_total` | namespace, operation, outcome |
 | `seki_policy_version`, `seki_policy_age_seconds` | namespace |
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
-| `seki_adaptive_limit`, `seki_region_budget` | policy, region |
+| `seki_adaptive_limit` | policy |
 
 The rows up to `seki_new_keys_total` exist. The others come with their tickets.
 

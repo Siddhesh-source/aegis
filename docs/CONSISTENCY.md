@@ -13,9 +13,11 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | `standard` | Redis: single, with failover, or cluster | Exact | May lose the last moments | Follows the policy's failure mode | Most limits |
 | `strict` | PostgreSQL with a synchronous standby | Exact | Nothing acknowledged is lost, if only that standby is promoted | **Refuses.** Never decides alone | Hard quotas |
 | `leased` | Either, plus budgets on nodes | Within the stated wider bound | As its backend | Uses what it holds, then follows the failure mode | Hot keys |
-| `regional` | A budget for each region | Total holds; one region may refuse early | As its backend | Uses what the region holds | Several regions |
+| `regional` | PostgreSQL as coordinator, budgets in the Redis of each region | Within the stated wider bound; one region may refuse early | The coordinator grants nothing twice. A Redis may forget that it has spent its last moments | Uses what the region holds, then follows the failure mode | Several regions |
 
 `leased` needs compensated accounting, and works with fixed windows and with limits that refill. A sliding window cannot be leased: a budget is spent later than it was counted. Only keys with 20 requests in a second on one node get budgets. The others are exact, and so is a request with an ID.
+
+`regional` has the same needs. Its burst must be at least what refills in a second: a region gets at most half of it at a time, and the next budget is a journey away.
 
 `strict` accepts only fail closed. Local fallback for a strict policy is a validation error.
 
@@ -39,6 +41,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | Fail open | No bound |
 | Quota leases, limits that refill | `b + r × (T + 1 second)` |
 | Quota leases, windows | 0: a lease ends with its window |
+| Regional budgets | The same with `T` = 5 seconds. Beside that, what the Redis of a region forgot in a failover |
 | Places for work in progress | 0. After a failover of Redis, what it had forgotten |
 | A change of the policy | The larger of old and new limit, until all nodes have it |
 
@@ -75,7 +78,7 @@ A check timed out. It may or may not have counted.
 | Policy store gone | Nodes go on with the last valid snapshot, also after a restart. A policy may set a maximum age, after which its failure mode applies | `degraded: true` once too old |
 | Overload | Bounded queue, then refusal to decide | `OVERLOADED` |
 | Invalid policy | Refused; the active one stays | Validation errors |
-| Region lost | Its budget stays unused until its lease ends, then moves | Other regions may refuse early |
+| Region lost | What it holds is lost with it: at most what it needed for 5 seconds. A limit that refills gives all to the other regions after that time. In a window, that part stays used until the window ends | Other regions may refuse early |
 
 | Failure mode | Does | Risk |
 |---|---|---|
@@ -96,6 +99,10 @@ A holder of a lease (quota budget, region share or work in progress) may pause o
 - When a hot key has nearly used up a limit that refills, a node lets tokens collect for up to 20 ms, and never longer than a quarter of the time that the limit takes to fill. It refuses meanwhile. The tokens are not lost: the next budget is larger.
 - The holder starts its timer *before* asking, on its steady clock, and stops a margin early. The authority waits a margin longer. This assumes that clocks run at nearly the same speed (0.1% allowed), not that they agree on the time.
 - Each budget has a name of its own, which the backend forgets when the budget ends. After that nobody can return it ([D-053](DECISIONS.md)). It is never renewed: a node asks for another one.
+- **A region** holds budgets for 5 seconds in its Redis, and all its nodes spend them. One node asks for more before they run out, so callers wait for the coordinator only when a key is new to the region, and when a limit is nearly used up they are refused instead.
+- The end of a region's budget counts on the clock of its Redis, from before the coordinator was asked. A node that freezes in between cannot make it longer.
+- What a region has not spent goes back after the end of the budget. If the coordinator cannot be reached, this is tried again for a minute. It takes each budget back once.
+- A request with an ID goes to the coordinator, so that all regions know it. It takes the journey each time.
 - A place for work in progress has a rising number (**fencing**), because other systems have to compare holders.
 - After a restart, a node forgets its leases and asks again.
 - A process that freezes and wakes after its lease can still finish the one request it had already allowed. The bound includes that.

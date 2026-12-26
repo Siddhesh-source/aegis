@@ -121,7 +121,7 @@ flowchart LR
 
 | Choice | How | Trade |
 |---|---|---|
-| `regional` | Each region leases a share and decides nearby. Shares follow demand | Fast. A region can refuse while another has room |
+| `regional` | Each region leases budgets for 5 seconds and decides nearby. They follow demand ([D-055](DECISIONS.md)) | Fast. A region can refuse while another has room |
 | `strict` | Every decision goes to the coordinator | Exact and slow. Without it, refuse |
 
 Copying counters between regions is not offered: during the delay, every region would admit the full limit.

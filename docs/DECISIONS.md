@@ -346,3 +346,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** a list and calls of their own, in Redis. The ID of a place is signed and names its key, so nothing else has to be stored. The fencing number is the time of Redis or the last number plus one, whichever is larger.
 **Why:** a decision has no end, and a place has. A signed ID works on every node and in one namespace only. A number from the time goes on rising after Redis has lost everything.
 **Cost:** no `strict` places: a failover can forget holders. No failure mode either, because allowing by guess could let too many work.
+
+### D-055 · A region keeps its budgets in its own Redis, and PostgreSQL grants them
+2026-12-26
+**Context:** limits across regions, with decisions nearby and a total that holds.
+**Options:** nodes lease from the coordinator, each for itself; counters that are copied between regions; budgets in the Redis of the region.
+**Choice:** the third. A grant is one decision of the strict profile, as in D-053. A script spends it, and the Redis of the region is the only clock for its end.
+**Why:** all nodes of a region share one budget, a node that dies loses nothing, and a region with many nodes asks as seldom as one with few. Copied counters would let each region admit the full limit during the delay.
+**Cost:** nobody knows how much a lost region had spent. So its budget counts as spent, and in a window it does not come back.
