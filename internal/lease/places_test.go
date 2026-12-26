@@ -1,7 +1,9 @@
 package lease
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -32,9 +34,14 @@ func take(t *testing.T, p *Places, name string, last time.Duration, most int64) 
 func TestNeverTooMany(t *testing.T) {
 	const most, last = 3, 150 * time.Millisecond
 	p, _ := places(t)
-	var working, done, crashed atomic.Int64
+	var done, crashed atomic.Int64
 	var mu sync.Mutex
 	var latest int64
+	type change struct {
+		at time.Time
+		by int // 1 when somebody starts to work, -1 when they stop
+	}
+	var changes []change
 	var wg sync.WaitGroup
 	for w := range 20 {
 		wg.Go(func() {
@@ -55,17 +62,27 @@ func TestNeverTooMany(t *testing.T) {
 						time.Sleep(min(got.Wait, 2*time.Millisecond))
 						continue
 					}
-					if n := working.Add(1); n > most {
-						t.Errorf("%d are at work", n)
-					}
-					if i%5 == 4 { // crashes at the end of its time, without a word
-						time.Sleep(time.Until(sure) - 5*time.Millisecond)
-						working.Add(-1)
+					// The times are written down and compared later. A goroutine
+					// that wakes up late does not work longer than it may.
+					from, to := time.Now(), sure
+					crashes := i%5 == 4 // and is at work until the end of its time
+					if crashes {
 						crashed.Add(1)
+					} else {
+						time.Sleep(time.Millisecond)
+						if now := time.Now(); now.Before(sure) {
+							to = now
+						}
+					}
+					if from.Before(to) {
+						mu.Lock()
+						changes = append(changes, change{from, 1}, change{to, -1})
+						mu.Unlock()
+					}
+					if crashes {
+						time.Sleep(time.Until(sure))
 						continue
 					}
-					time.Sleep(time.Millisecond)
-					working.Add(-1)
 					if err := p.Free(t.Context(), "seki:{p}:k", name); err != nil {
 						t.Error(err)
 					}
@@ -75,6 +92,15 @@ func TestNeverTooMany(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	slices.SortFunc(changes, func(a, b change) int { return cmp.Or(a.at.Compare(b.at), a.by-b.by) })
+	working, together := 0, 0
+	for _, c := range changes {
+		working += c.by
+		together = max(together, working)
+	}
+	if together != most {
+		t.Errorf("%d were at work together, want %d", together, most)
+	}
 	if done.Load() != 300 || crashed.Load() != 60 {
 		t.Errorf("%d came through, %d crashed", done.Load(), crashed.Load())
 	}
