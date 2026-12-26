@@ -2,11 +2,56 @@ package node_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Siddhesh-source/seki/internal/testenv"
 )
+
+// A namespace that fills its share of a node leaves the rest to others.
+func TestShareOfANode(t *testing.T) {
+	b := testenv.Redis(t)
+	s := prepare(t, b.Addr)
+	s.config["max_in_flight"], s.config["namespace_share"] = 10, 0.5
+	entry, token := client("both", "shop", "vault")
+	s.json("clients.json", object{"clients": []object{entry}})
+	n := s.running()
+	over := overREST(t, n, nil)
+	loud := question{Namespace: "shop", Descriptors: map[string]string{"tenant": "large"}}
+	if _, err := over.decide(t.Context(), token, loud); err != nil { // connects
+		t.Fatal(err)
+	}
+	b.Slow(t, 300*time.Millisecond)
+	defer b.Slow(t, 0)
+	all, _, err := over.batch(t.Context(), token, slices.Repeat([]question{loud}, 6))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := 0
+	for _, d := range all {
+		if d.Error == "OVERLOADED" {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Errorf("%d of 6 are refused, want 1", refused)
+	}
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() { _, _ = over.decide(t.Context(), token, loud) })
+	}
+	until(t, "the share is full", func() bool { return strings.Contains(metrics(t, n), "seki_running_decisions 5") })
+	if d, err := over.decide(t.Context(), token, loud); err != nil || d.Error != "OVERLOADED" {
+		t.Errorf("over its share: got %+v %v", d, err)
+	}
+	if d, err := over.decide(t.Context(), token, question{Namespace: "vault", Descriptors: map[string]string{"tenant": "a"}}); err != nil || d.Error != "" {
+		t.Errorf("the other namespace: got %+v %v", d, err)
+	}
+	wg.Wait()
+}
 
 // A namespace that started too many limits gets no new ones. Its known callers
 // and other namespaces notice nothing.

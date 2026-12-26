@@ -63,7 +63,7 @@ type Outcome struct {
 
 // Service decides for authenticated clients.
 type Service struct {
-	engines map[string]*decision.Engine // by namespace
+	tenants map[string]*tenant // by namespace
 	clients atomic.Pointer[Clients]
 	tel     *Telemetry
 	timeout time.Duration
@@ -71,10 +71,21 @@ type Service struct {
 	running atomic.Int64
 }
 
+// tenant is one namespace, with its own share of the places for decisions.
+type tenant struct {
+	name    string
+	engine  *decision.Engine
+	most    int64
+	running atomic.Int64
+}
+
 // New returns a service. A decision takes at most timeout, and at most this
-// many are under way at once.
-func New(engines map[string]*decision.Engine, clients *Clients, tel *Telemetry, timeout time.Duration, most int) *Service {
-	s := &Service{engines: engines, tel: tel, timeout: timeout, most: int64(most)}
+// many are under way at once, of which one namespace gets a share.
+func New(engines map[string]*decision.Engine, clients *Clients, tel *Telemetry, timeout time.Duration, most int, share float64) *Service {
+	s := &Service{tenants: map[string]*tenant{}, tel: tel, timeout: timeout, most: int64(most)}
+	for name, e := range engines {
+		s.tenants[name] = &tenant{name: name, engine: e, most: max(1, int64(float64(most)*share))}
+	}
 	s.clients.Store(clients)
 	tel.running(func() float64 { return float64(s.running.Load()) })
 	return s
@@ -92,11 +103,19 @@ func (s *Service) authenticate(token string, cert *x509.Certificate) (*Client, *
 
 // enter takes n of the places for decisions, or none.
 func (s *Service) enter(n int) (leave func(), err *Error) {
-	if s.running.Add(int64(n)) > s.most {
-		s.running.Add(int64(-n))
-		return nil, &Error{Code: Overloaded, Text: "too many decisions under way"}
+	return take(&s.running, n, s.most, "too many decisions under way")
+}
+
+func (t *tenant) enter() (leave func(), err *Error) {
+	return take(&t.running, 1, t.most, "this namespace has too many decisions under way")
+}
+
+func take(running *atomic.Int64, n int, most int64, full string) (leave func(), err *Error) {
+	if running.Add(int64(n)) > most {
+		running.Add(int64(-n))
+		return nil, &Error{Code: Overloaded, Text: full}
 	}
-	return func() { s.running.Add(int64(-n)) }, nil
+	return func() { running.Add(int64(-n)) }, nil
 }
 
 func (s *Service) decide(ctx context.Context, in call, c *Client, q Question) Outcome {
@@ -108,11 +127,12 @@ func (s *Service) decide(ctx context.Context, in call, c *Client, q Question) Ou
 	defer leave()
 	limited, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	p, namespace, err := s.plan(c, q)
+	p, namespace, done, err := s.plan(c, q)
 	if err != nil {
 		s.tel.record(in, namespace, nil, Outcome{Err: err})
 		return Outcome{Err: err}
 	}
+	defer done()
 	return s.count(ctx, limited, in, namespace, p)
 }
 
@@ -148,7 +168,7 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 	last := map[string]chan struct{}{} // by key: the latest item that uses it
 	var wg sync.WaitGroup
 	for i, q := range qs {
-		p, namespace, err := s.plan(c, q)
+		p, namespace, leave, err := s.plan(c, q)
 		if err != nil {
 			out[i] = Outcome{Err: err}
 			s.tel.record(in, namespace, nil, out[i])
@@ -168,6 +188,7 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 		}
 		wg.Go(func() {
 			defer close(done)
+			defer leave()
 			for _, b := range before {
 				<-b // ends in time: every decision has the deadline of the batch
 			}
@@ -185,19 +206,29 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 	return out, nil
 }
 
-// plan checks what a client asks for, and says which namespace that is. One
-// that does not exist and one that belongs to others look the same.
-func (s *Service) plan(c *Client, q Question) (*decision.Plan, string, *Error) {
+// plan checks what a client asks for, says which namespace that is, and takes
+// a place in its share. A namespace that does not exist and one that belongs to
+// others look the same.
+func (s *Service) plan(c *Client, q Question) (_ *decision.Plan, namespace string, leave func(), _ *Error) {
 	if q.Namespace == "" {
 		if len(c.Namespaces) != 1 {
-			return nil, "", &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
+			return nil, "", nil, &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
 		}
 		q.Namespace = c.Namespaces[0]
 	} else if !slices.Contains(c.Namespaces, q.Namespace) {
-		return nil, "", &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
+		return nil, "", nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
 	}
-	p, err := s.engines[q.Namespace].Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
-	return p, q.Namespace, explain(context.Background(), err)
+	t := s.tenants[q.Namespace]
+	leave, full := t.enter()
+	if full != nil {
+		return nil, t.name, nil, full
+	}
+	p, err := t.engine.Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
+	if err != nil {
+		leave()
+		return nil, t.name, nil, explain(context.Background(), err)
+	}
+	return p, t.name, leave, nil
 }
 
 // explain turns an error into what the caller of ctx is told.

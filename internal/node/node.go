@@ -94,7 +94,7 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			return err
 		}
 		if svc == nil {
-			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight)
+			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
 		} else {
 			svc.SetClients(all)
 		}

@@ -53,7 +53,7 @@ func with(t testing.TB, log *slog.Logger, engines map[string]*decision.Engine) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(engines, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000), secret
+	return New(engines, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000, 1), secret
 }
 
 // A bug answers INTERNAL, stops nothing else, and keeps what the caller sent

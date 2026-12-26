@@ -53,9 +53,10 @@ type Config struct {
 	Policies      []string `json:"policies"`        // one file for each namespace
 	Clients       string   `json:"clients"`
 
-	Timeout     policy.Duration `json:"timeout"`       // for one decision
-	MaxInFlight int             `json:"max_in_flight"` // decisions at once
-	Drain       policy.Duration `json:"drain"`         // from "not ready" to closing: load balancers need time to notice
+	Timeout     policy.Duration `json:"timeout"`         // for one decision
+	MaxInFlight int             `json:"max_in_flight"`   // decisions at once
+	Share       float64         `json:"namespace_share"` // of max_in_flight, for one namespace
+	Drain       policy.Duration `json:"drain"`           // from "not ready" to closing: load balancers need time to notice
 
 	Traces *struct {
 		Endpoint  string          `json:"endpoint"` // host:port of an OTLP collector, gRPC
@@ -80,6 +81,11 @@ func ReadConfig(path string) (*Config, error) {
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: text after the end", path)
+	}
+	if c.Share == 0 {
+		if c.Share = 1; len(c.Policies) > 1 {
+			c.Share = .5
+		}
 	}
 	if c.Redis != nil && c.Redis.Timeout == 0 {
 		c.Redis.Timeout = policy.Duration(25 * time.Millisecond)
@@ -114,6 +120,8 @@ func (c *Config) check() error {
 		return errors.New("needs key_secret_file, clients and policies")
 	case c.Timeout <= 0 || c.MaxInFlight < 1 || c.Drain < 0:
 		return errors.New("timeout and max_in_flight must be positive, drain not negative")
+	case c.Share < 0 || c.Share > 1:
+		return errors.New("namespace_share is above 0 and at most 1")
 	case c.Redis != nil && (c.Redis.Timeout <= 0 || 2*c.Redis.Timeout > c.Timeout),
 		c.Postgres != nil && (c.Postgres.Timeout <= 0 || 2*c.Postgres.Timeout > c.Timeout):
 		return errors.New("the timeout of a backend must be positive and at most half of timeout, or failure modes come too late")

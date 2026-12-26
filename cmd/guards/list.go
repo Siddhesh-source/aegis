@@ -151,7 +151,7 @@ var guards = []guard{
 	{"a batch asks the clock whether time is over", serviceFile,
 		" || !time.Now().Before(end)", " || end.IsZero()", "TestBatchOutOfTime", ""},
 	{"decisions under way are limited", serviceFile,
-		"s.running.Add(int64(n)) > s.most", "s.running.Add(int64(n)) < 0", "TestNoDecision", nodeTests},
+		"take(&s.running, n, s.most,", "take(&s.running, n, 1<<40,", "TestNoDecision", nodeTests},
 	{"a broken backend is not a decision", serviceFile,
 		"out := Outcome{d, explain(ctx, err)}", "out := Outcome{d, nil}\n\t_ = err", "TestContract", nodeTests},
 	{"a wait is rounded up", serviceFile,
@@ -222,4 +222,6 @@ var guards = []guard{
 		"e.fresh.Spend(d.Created)", "_ = d.Created", "TestBudgetOfNewKeys", nodeTests},
 	{"a backend is checked before it is used", gateFile,
 		"g.held || g.testing", "g.testing", "TestStartWithoutRedis", nodeTests},
+	{"a namespace gets only its share of a node", serviceFile,
+		"take(&t.running, 1, t.most,", "take(&t.running, 1, 1<<40,", "TestShareOfANode", nodeTests},
 }
