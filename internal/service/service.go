@@ -255,11 +255,9 @@ func (s *Service) plan(c *Client, q Question) (*decision.Plan, *tenant, *Error) 
 			return nil, nil, &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
 		}
 		q.Namespace = c.Namespaces[0]
-	} else if !slices.Contains(c.Namespaces, q.Namespace) {
-		return nil, nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
 	}
 	t := (*s.tenants.Load())[q.Namespace]
-	if t == nil { // a client can be there before the first policies
+	if t == nil || !slices.Contains(c.Namespaces, q.Namespace) { // a client can be there before the first policies
 		return nil, nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
 	}
 	p, err := t.release.Load().Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
