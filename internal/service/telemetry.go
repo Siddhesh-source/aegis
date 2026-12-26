@@ -105,6 +105,12 @@ func (t *Telemetry) Shadow(namespace string) func(enforced, hypothetical decisio
 	}
 }
 
+// PolicyAge shows how long the control plane has been silent.
+func (t *Telemetry) PolicyAge(now func() time.Duration) {
+	t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "seki_policy_age_seconds",
+		Help: "Time since the control plane confirmed the policies, for the namespace that waits longest."}, func() float64 { return now().Seconds() }))
+}
+
 // running shows how many decisions are under way.
 func (t *Telemetry) running(now func() float64) {
 	t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "seki_running_decisions",

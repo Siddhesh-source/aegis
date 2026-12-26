@@ -38,6 +38,9 @@ func (c *Compiled) NewKeys() (limit int64, window time.Duration) {
 	return 500_000, time.Hour
 }
 
+// MaxAge is how old the policies may get, or 0.
+func (c *Compiled) MaxAge() time.Duration { return time.Duration(c.set.MaxAge) }
+
 // Match returns every policy that applies to a request, with the most specific
 // rule of each. The credential comes from the connection, never from the
 // request itself.
