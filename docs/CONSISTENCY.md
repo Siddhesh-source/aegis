@@ -43,6 +43,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | Quota leases, windows | 0: a lease ends with its window |
 | Regional budgets | The same with `T` = 5 seconds. Beside that, what the Redis of a region forgot in a failover |
 | Places for work in progress | 0. After a failover of Redis, what it had forgotten |
+| An adaptive limit | The larger of the old and the new share, for the half second until all nodes have it. If a node cannot ask Redis, until `stale` |
 | A change of the policy | The larger of old and new limit, until all nodes have it |
 
 A partition can leave an old Redis primary accepting writes for a while. `min-replicas-to-write` narrows that and does not close it.

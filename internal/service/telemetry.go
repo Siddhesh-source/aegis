@@ -48,6 +48,7 @@ type Telemetry struct {
 	newKeys   *prometheus.CounterVec
 	shadows   *prometheus.CounterVec
 	hot       *prometheus.CounterVec
+	adaptive  *prometheus.GaugeVec
 	leases    *prometheus.CounterVec
 
 	log    *slog.Logger
@@ -79,12 +80,14 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "What a shadow would have decided, beside what was decided."}, []string{"namespace", "enforced", "shadow"}),
 		hot: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_hot_requests_total",
 			Help: "Requests for a limit that one node is asked for at least 20 times in a second."}, []string{"namespace", "policy"}),
+		adaptive: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "seki_adaptive_share",
+			Help: "The part of an adaptive limit that this node used last."}, []string{"namespace", "policy"}),
 		leases: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_lease_requests_total",
 			Help: "What was done with places for work in progress. An outcome other than done is an error."}, []string{"namespace", "operation", "outcome"}),
 		log: log, traces: traces,
 	}
 	t.shed = t.decisions.WithLabelValues("", "", "error", string(Overloaded), "false")
-	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot, t.leases,
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot, t.adaptive, t.leases,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {
 		// Its queue has a fixed size. When it is full, traces are dropped, not
@@ -210,6 +213,9 @@ func (t *Telemetry) record(in call, namespace string, seen *trail, out Outcome) 
 	for _, l := range out.Decision.Limits {
 		if l.Hot {
 			t.hot.WithLabelValues(namespace, l.Policy).Inc()
+		}
+		if l.Share > 0 {
+			t.adaptive.WithLabelValues(namespace, l.Policy).Set(l.Share)
 		}
 	}
 	if n := out.Decision.Created; n > 0 {

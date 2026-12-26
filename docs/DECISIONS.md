@@ -354,3 +354,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** the third. A grant is one decision of the strict profile, as in D-053. A script spends it, and the Redis of the region is the only clock for its end.
 **Why:** all nodes of a region share one budget, a node that dies loses nothing, and a region with many nodes asks as seldom as one with few. Copied counters would let each region admit the full limit during the delay.
 **Cost:** nobody knows how much a lost region had spent. So its budget counts as spent, and in a window it does not come back.
+
+### D-056 · Adaptive limits are a share that Redis computes from signals
+2026-12-27
+**Context:** a limit has to fall when the service behind it struggles, on all nodes together, and must not swing.
+**Options:** each node measures and decides for itself; one node leads; a script in Redis takes every signal.
+**Choice:** the third. The service reports a number for which high is bad. The script smooths it and moves a share of the limit, at most once in a pause: down by a fifth, up by a twentieth.
+**Why:** nobody has to be elected, and all nodes read the same. Seki does not see the service itself, so it cannot measure its delay. Falling fast and rising slowly is how TCP finds its rate. The dead zone is wider than a step up, so the share comes to rest.
+**Cost:** a service must send something. The share is one for the whole policy, not one for each key.

@@ -21,6 +21,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/Siddhesh-source/seki/internal/adaptive"
 	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/lease"
@@ -53,10 +54,11 @@ type Node struct {
 	gates    []*resilience.Gate // one for each backend
 	budgets  *lease.Budgets
 	holders  *service.Holders
-	region   *lease.Region  // nil without Redis
-	returned chan struct{}  // closed when they were given back
-	key      []byte         // hashes what callers send
-	store    *control.Store // of policies, or nil
+	shares   *adaptive.Shares // nil without Redis
+	region   *lease.Region    // nil without Redis
+	returned chan struct{}    // closed when they were given back
+	key      []byte           // hashes what callers send
+	store    *control.Store   // of policies, or nil
 	failed   chan error
 	stop     context.CancelFunc // of the work in the background
 }
@@ -185,6 +187,10 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 			return nil, err
 		}
 		n.region = lease.NewRegion(r.Client())
+		n.shares = adaptive.New(r.Client(), func(ctx context.Context, f func(context.Context) error) error {
+			return n.gates[0].Call(ctx, "", f)
+		})
+		go n.shares.Run(work)
 		n.tel.Region(n.region)
 		n.holders = &service.Holders{Places: lease.NewPlaces(r.Client()), Gate: n.gates[0]}
 	}

@@ -116,6 +116,22 @@ Unknown fields are errors, so a misspelt limit is not ignored.
 
 **Maximum age.** `"max_age": "1h"` beside `policies` is how long a node goes on without a word from the control plane. After that the failure modes decide. Without it, a node goes on for as long as it takes.
 
+### Adaptive limits
+
+A limit can follow a signal of the service behind it, such as its delay:
+
+```json
+"adaptive": {"target": 100, "floor": 0.2, "default": 0.5, "pause": "5s", "stale": "30s"}
+```
+
+The service reports it with `POST /v1/signals` and `{"policy_id": "search", "value": 87.5}`, or `ReportSignal` in gRPC. Any number works for which high is bad. The credential needs the right to do so ([`OPERATIONS.md`](OPERATIONS.md)). The answer has the `share` of the limit that can be used now.
+
+- **The limit of the policy is the ceiling.** The share is never below `floor`.
+- **It falls quickly and rises slowly.** The signal is smoothed. Above 110% of the target, the share falls by a fifth. Below 90%, it rises by a twentieth of the limit. In between, nothing changes. There is at most one change in a `pause`.
+- **No news** for as long as `stale` means `default`.
+- **A person can decide** with `"fixed": 0.6`. As a change of the policy, it is audited and can be rolled back.
+- It needs the profile `standard`, and any algorithm but the log.
+
 ### Managing them
 
 Operators have an address, credentials and roles of their own. [`api/control.yaml`](../api/control.yaml) is the contract.
