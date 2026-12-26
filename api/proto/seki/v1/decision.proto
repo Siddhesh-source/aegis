@@ -81,6 +81,7 @@ enum Reason {
   REASON_NO_POLICY = 4;
   REASON_BACKEND_UNAVAILABLE = 5;
   REASON_CARDINALITY_LIMIT = 6;
+  REASON_POLICY_STALE = 7;
 }
 
 message DecideBatchRequest {

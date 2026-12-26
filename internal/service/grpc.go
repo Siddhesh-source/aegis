@@ -29,6 +29,7 @@ var reasonOf = map[decision.Reason]pb.Reason{
 	decision.WithinQuota: pb.Reason_REASON_WITHIN_QUOTA, decision.QuotaExceeded: pb.Reason_REASON_QUOTA_EXCEEDED,
 	decision.Exempt: pb.Reason_REASON_EXEMPT, decision.NoPolicy: pb.Reason_REASON_NO_POLICY,
 	decision.Unavailable: pb.Reason_REASON_BACKEND_UNAVAILABLE, decision.TooManyKeys: pb.Reason_REASON_CARDINALITY_LIMIT,
+	decision.PolicyStale: pb.Reason_REASON_POLICY_STALE,
 }
 
 type grpcServer struct {
