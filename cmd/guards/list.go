@@ -250,4 +250,8 @@ var guards = []guard{
 		"hex.EncodeToString(h[:]) != string(sum)", "hex.EncodeToString(h[:]) != string(sum) && len(sum) > 1000", "TestFollow", "./internal/control"},
 	{"a damaged version is not used", "internal/control/change.go",
 		"string(h[:]) != string(sum)", "len(h)+len(sum) == 0", "TestFollow", "./internal/control"},
+	{"a role is asked for every change", "internal/control/api.go",
+		"if !o.may(q.Namespace, needs) {", "if !o.may(q.Namespace, needs, Viewer, Editor, Auditor) {", "TestRoles", "./internal/control"},
+	{"an operator stays in its namespaces", "internal/control/operators.go",
+		"!slices.Contains(o.Namespaces, \"*\") && !slices.Contains(o.Namespaces, namespace)", "false", "TestRoles", "./internal/control"},
 }
