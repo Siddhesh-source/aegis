@@ -23,6 +23,8 @@ At least three runs. `repocheck` takes the **median** of `runs` and compares it 
 
 Studies without a target are only in `results/raw/`: `sliding-counter-error`, `redis-failover` and `postgres-failover`.
 
-`redis.sh` starts the Redis servers of B06 to B12 and B14 to B18, and `postgres-pair.sh` starts the PostgreSQL servers of B05.
+`redis.sh` starts the Redis servers of B06 to B12 and B14 to B22, and `postgres-pair.sh` starts the PostgreSQL servers of B05, B19 and B20.
+
+The second region of B19 and B20 is simulated on the same machine. B22 has a simulated service, whose capacity is known.
 
 The method is in [`docs/PROOF.md`](../docs/PROOF.md) §3.
