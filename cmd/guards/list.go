@@ -276,4 +276,6 @@ var guards = []guard{
 		"min(longest, time.Duration(l.Retry)*time.Microsecond)", "time.Duration(l.Retry)*time.Microsecond", "TestRefusals", "./internal/resilience"},
 	{"a refusal says nothing about a smaller cost", "internal/resilience/refusals.go",
 		"r.Cost < k.cost || ", "", "TestRefusals", "./internal/resilience"},
+	{"a record ends when it should", "internal/algorithm/lua/decide.lua",
+		"'PX', ARGV[4])", "'PX', 60000)", "TestShortRecord", "./internal/storage"},
 }

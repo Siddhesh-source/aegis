@@ -1,6 +1,7 @@
 package algorithm
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -95,6 +96,10 @@ type Request struct {
 	// for; it has no spaces. Both are empty for a request without an ID.
 	Record, Asks string
 
+	// Keep is how long the record lives, a minute if not set. After that,
+	// nothing can be given back.
+	Keep time.Duration
+
 	// Own says that the record is only there to give the request back. No
 	// caller will repeat it.
 	Own bool
@@ -138,6 +143,9 @@ func (r Request) Validate() error {
 	if (r.Record == "") != (r.Asks == "") {
 		return invalid("a record needs to say what was asked for")
 	}
+	if r.keep() < time.Millisecond || r.keep() > time.Minute {
+		return invalid("a record lives from 1ms to a minute")
+	}
 	for _, c := range r.Counts {
 		if err := errors.Join(c.Limit.Validate(), c.Limit.validateCost(r.Cost)); err != nil {
 			return err
@@ -145,6 +153,8 @@ func (r Request) Validate() error {
 	}
 	return nil
 }
+
+func (r Request) keep() time.Duration { return cmp.Or(r.Keep, time.Minute) }
 
 func (r Request) keys() []string {
 	keys := make([]string, 0, len(r.Counts)+1)
@@ -248,7 +258,7 @@ func (r Request) decideArgs(around []int64) []any {
 	if r.Known {
 		may = 0
 	}
-	args := []any{r.Asks, r.Cost, may}
+	args := []any{r.Asks, r.Cost, may, r.keep().Milliseconds()}
 	for i, c := range r.Counts {
 		own := c.Limit.numbers(around[i])
 		args = append(args, string(c.Limit.Kind), len(own))
