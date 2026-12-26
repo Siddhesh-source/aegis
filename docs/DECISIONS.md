@@ -270,3 +270,9 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Context:** the second official run of B10 stopped as well. Seconds after Redis had returned, it stalled for a moment, and 29 of 220,000 callers were told `OVERLOADED`. Changes D-035: "nobody got an answer in that time" is not enough, because during a stall a few calls still get one.
 **Choice:** the failure mode also applies to a caller without a place if a call has failed within the last one and a half timeouts, the longest time for which a failure can keep a caller waiting. While the backend answers everything it is sent, a flood still gets `OVERLOADED`.
 **Cost:** whoever can make calls fail and flood a node at the same time reaches the failure mode sooner. The same holds for a cluster of which one primary is lost. For limits that matter, choose `closed`.
+
+### D-044 · T6 starts before the benchmarks of T5 are accepted
+2026-12-26
+**Context:** three official runs of B10 stopped, because 88, 29 and 28 of 220,000 requests got no decision. The first two showed defects (D-042, D-043). Probes beside a later run showed the rest: all cores of the virtual machine stood still at the same moments, for up to 42 ms, and the timeout for Redis is 20 ms. What on the host causes that is not known.
+**Choice:** the owner starts T6, and the runs are repeated later on a machine that does not freeze. Targets and workloads stay. T5 stays in progress.
+**Cost:** T6 is built on a node whose behaviour in an outage is tested, but not measured. One trial recovered in 12 s, and the target is 10 s, so a miss is possible.
