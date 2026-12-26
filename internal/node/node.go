@@ -108,9 +108,8 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	}}
 	groups := []*watched{clients}
 	if c.Control != nil && c.Control.Listen != "" {
-		n.api = &control.API{Log: log, Compile: func(s *policy.Set) []policy.Problem {
-			_, problems := policy.Compile(s, decision.Offers(n.backends...), n.key)
-			return problems
+		n.api = &control.API{Log: log, Compile: func(s *policy.Set) (*policy.Compiled, []policy.Problem) {
+			return policy.Compile(s, decision.Offers(n.backends...), n.key)
 		}}
 		groups = append(groups, &watched{what: "operators", paths: []string{c.Control.Operators}, use: func(b [][]byte) error {
 			all, err := control.ParseOperators(b[0])

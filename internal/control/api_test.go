@@ -14,9 +14,8 @@ import (
 )
 
 func api(t *testing.T, s *Store, entries ...string) func(token, method, path, body string) (int, map[string]any) {
-	a := &API{Store: s, Log: slog.New(slog.DiscardHandler), Compile: func(p *policy.Set) []policy.Problem {
-		_, problems := policy.Compile(p, policy.Backend{}, []byte(strings.Repeat("x", 32)))
-		return problems
+	a := &API{Store: s, Log: slog.New(slog.DiscardHandler), Compile: func(p *policy.Set) (*policy.Compiled, []policy.Problem) {
+		return policy.Compile(p, policy.Backend{}, []byte(strings.Repeat("x", 32)))
 	}}
 	a.SetOperators(operators(t, entries...))
 	h := a.Handler()
@@ -49,6 +48,7 @@ func TestRoles(t *testing.T) {
 		want               int    // for those
 	}{
 		{"POST", "/v1/policies:validate", `{"namespace":"NS","policies":[]}`, "editor", 200},
+		{"POST", "/v1/policies:simulate", `{"policies":{"namespace":"NS","policies":[]},"requests":[{"descriptors":{"user":"a"}}]}`, "editor", 200},
 		{"POST", "/v1/changes", `{"namespace":"NS","replaces":REV,"action":"save","reason":"r","policies":{"namespace":"NS","policies":[]}}`, "editor", 200},
 		{"POST", "/v1/changes", `{"namespace":"NS","replaces":REV,"action":"activate","version":1,"reason":"r"}`, "publisher", 200},
 		{"POST", "/v1/changes", `{"namespace":"NS","replaces":REV,"action":"rollback","version":1,"reason":"r"}`, "publisher", 200},

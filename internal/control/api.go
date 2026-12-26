@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
 )
 
@@ -24,7 +25,7 @@ type API struct {
 	Log   *slog.Logger
 
 	// Compile checks policies as the nodes will.
-	Compile func(*policy.Set) []policy.Problem
+	Compile func(*policy.Set) (*policy.Compiled, []policy.Problem)
 
 	operators atomic.Pointer[Operators]
 }
@@ -58,6 +59,7 @@ type Asked struct {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/policies:validate", a.answer(a.validate))
+	mux.HandleFunc("POST /v1/policies:simulate", a.answer(a.simulate))
 	mux.HandleFunc("POST /v1/changes", a.answer(a.change))
 	mux.HandleFunc("GET /v1/changes", a.answer(a.history))
 	mux.HandleFunc("GET /v1/status", a.answer(a.status))
@@ -132,7 +134,8 @@ func (a *API) check(o *Operator, document []byte) (*policy.Set, []policy.Problem
 	if !o.may(set.Namespace, Editor) {
 		return nil, nil, forbidden
 	}
-	return set, a.Compile(set), nil
+	_, problems := a.Compile(set)
+	return set, problems, nil
 }
 
 func (a *API) validate(r *http.Request, o *Operator) (any, error) {
@@ -145,6 +148,33 @@ func (a *API) validate(r *http.Request, o *Operator) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"valid": len(problems) == 0, "problems": append([]policy.Problem{}, problems...)}, nil
+}
+
+func (a *API) simulate(r *http.Request, o *Operator) (any, error) {
+	var q struct {
+		Policies json.RawMessage `json:"policies"`
+		Start    time.Time       `json:"start"`
+		Requests []decision.Step `json:"requests"`
+	}
+	if err := read(r, &q); err != nil {
+		return nil, err
+	}
+	set, problems, err := a.check(o, q.Policies)
+	if err != nil {
+		return nil, err
+	}
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("%w: the policies have the problems %v", ErrInvalid, problems)
+	}
+	if q.Start.IsZero() {
+		q.Start = time.Now()
+	}
+	compiled, _ := a.Compile(set)
+	results, err := decision.Simulate(compiled, q.Start, q.Requests)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return map[string]any{"results": results}, nil
 }
 
 func (a *API) change(r *http.Request, o *Operator) (any, error) {

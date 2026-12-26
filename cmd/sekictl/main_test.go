@@ -28,9 +28,8 @@ func TestCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	api := &control.API{Store: store, Log: slog.New(slog.DiscardHandler), Compile: func(s *policy.Set) []policy.Problem {
-		_, problems := policy.Compile(s, policy.Backend{Profiles: []policy.Profile{policy.Standard}}, []byte(strings.Repeat("x", 32)))
-		return problems
+	api := &control.API{Store: store, Log: slog.New(slog.DiscardHandler), Compile: func(s *policy.Set) (*policy.Compiled, []policy.Problem) {
+		return policy.Compile(s, policy.Backend{Profiles: []policy.Profile{policy.Standard}}, []byte(strings.Repeat("x", 32)))
 	}}
 	hash := sha256.Sum256([]byte("secret"))
 	operators, err := control.ParseOperators([]byte(`{"operators":[{"name":"ann","roles":["editor","publisher","auditor"],"namespaces":["shop"],"tokens":[{"sha256":"` + hex.EncodeToString(hash[:]) + `"}]}]}`))
@@ -49,9 +48,14 @@ func TestCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	requests := filepath.Join(t.TempDir(), "requests.json")
+	if err := os.WriteFile(requests, []byte(`[{"descriptors":{"user":"alice"},"times":9}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	limit("5")
 	for _, step := range []struct{ command, want, fails string }{
 		{"validate FILE", "shop: 1 policies are valid", ""},
+		{"simulate FILE REQUESTS", "1     5        4        login", ""},
 		{"plan FILE", "+ {\"id\":\"login\"", ""},
 		{"apply FILE", "", "INVALID_REQUEST: invalid change: it needs a reason"},
 		{"-reason start apply FILE", "revision 2, active version 1\n", ""},
@@ -77,7 +81,7 @@ func TestCommands(t *testing.T) {
 			continue
 		}
 		var out bytes.Buffer
-		args := append([]string{"-server", server.URL}, strings.Fields(strings.ReplaceAll(step.command, "FILE", file))...)
+		args := append([]string{"-server", server.URL}, strings.Fields(strings.NewReplacer("FILE", file, "REQUESTS", requests).Replace(step.command))...)
 		err := run(t.Context(), args, "secret", &out)
 		if !strings.Contains(out.String(), step.want) || (err == nil) != (step.fails == "") || err != nil && !strings.Contains(err.Error(), step.fails) {
 			t.Errorf("%s: %q %v, want %q %q", step.command, out.String(), err, step.want, step.fails)

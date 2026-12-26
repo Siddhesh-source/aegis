@@ -2,6 +2,7 @@
 //
 //	sekictl [flags] validate FILE    say what is wrong with policies
 //	sekictl [flags] plan FILE        show what they would change
+//	sekictl [flags] simulate FILE REQUESTS   try them on requests, see docs/API.md
 //	sekictl [flags] apply FILE       save them as a version and activate it, or try it with -shadow or -by
 //	sekictl [flags] canary           move the trial to another -share
 //	sekictl [flags] activate         make the trial the active version
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"github.com/Siddhesh-source/seki/internal/control"
+	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
 )
 
@@ -91,13 +93,26 @@ func run(ctx context.Context, args []string, token string, out io.Writer) error 
 			return err
 		}
 		return t.file(ctx, command, document)
+	case "simulate":
+		if len(rest) != 3 {
+			return errors.New("simulate needs a file of policies and one of requests, after all flags")
+		}
+		document, err := os.ReadFile(rest[1])
+		if err != nil {
+			return err
+		}
+		requests, err := os.ReadFile(rest[2])
+		if err != nil {
+			return err
+		}
+		return t.simulate(ctx, document, requests)
 	case control.Canary, control.Activate, control.Withdraw, control.Rollback, "status", "audit":
 		if len(rest) != 1 || t.namespace == "" {
 			return fmt.Errorf("%s needs -namespace, and nothing after it", command)
 		}
 		return t.manage(ctx, command)
 	}
-	return errors.New("needs a command: validate, plan, apply, canary, activate, withdraw, rollback, status or audit")
+	return errors.New("needs a command: validate, simulate, plan, apply, canary, activate, withdraw, rollback, status or audit")
 }
 
 // call sends a request and reads the answer into a value.
@@ -198,6 +213,19 @@ func (t *tool) show(s control.Status) error {
 			word = "behind"
 		}
 		fmt.Fprintf(w, "%s\trevision %d\t%s\t%s\t\n", n.Name, n.Revision, word, n.Problem)
+	}
+	return w.Flush()
+}
+
+func (t *tool) simulate(ctx context.Context, document, requests json.RawMessage) error {
+	var answer struct{ Results []decision.Simulated }
+	if err := t.call(ctx, http.MethodPost, "/v1/policies:simulate", map[string]any{"policies": document, "requests": requests}, &answer); err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(t.out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "STEP\tALLOWED\tREFUSED\tBY")
+	for i, r := range answer.Results {
+		fmt.Fprintf(w, "%d\t%d\t%d\t%s\n", i+1, r.Allowed, r.Refused, r.Policy)
 	}
 	return w.Flush()
 }

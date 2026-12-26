@@ -37,6 +37,53 @@ paths:
                         code: {type: string}
                         text: {type: string}
         default: {$ref: "#/components/responses/Problem"}
+  /v1/policies:simulate:
+    post:
+      operationId: simulate
+      summary: Tries policies on requests, in memory and from an empty state. Needs the role editor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [policies, requests]
+              properties:
+                policies: {$ref: "#/components/schemas/Policies"}
+                start: {type: string, format: date-time, description: Now if not set.}
+                requests:
+                  type: array
+                  description: At most 100,000, repeated ones included.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [descriptors]
+                    properties:
+                      after_ms: {type: integer, format: int64, minimum: 0, description: "Since the start, never before the request above."}
+                      descriptors: {type: object, additionalProperties: {type: string}}
+                      credential: {type: string}
+                      cost: {type: integer, format: int64, minimum: 1, default: 1}
+                      times: {type: integer, minimum: 1, default: 1}
+      responses:
+        "200":
+          description: One result for each entry of the requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [allowed, refused]
+                      properties:
+                        allowed: {type: integer}
+                        refused: {type: integer}
+                        policy_id: {type: string, description: The first policy that refused.}
+        default: {$ref: "#/components/responses/Problem"}
   /v1/changes:
     post:
       operationId: change
