@@ -24,7 +24,10 @@ var busyStatus = func() error {
 	return s.Err()
 }()
 
-const ourMethods = "/seki.v1.DecisionService/"
+const (
+	ourMethods   = "/seki.v1.DecisionService/"
+	envoyMethods = "/envoy.service.ratelimit.v3.RateLimitService/"
+)
 
 func (s *Service) full() bool {
 	if s.running.Load() < s.most {
@@ -36,7 +39,7 @@ func (s *Service) full() bool {
 
 // Tap refuses calls before gRPC starts to work on them. Health checks pass.
 func (s *Service) Tap(ctx context.Context, call *tap.Info) (context.Context, error) {
-	if strings.HasPrefix(call.FullMethodName, ourMethods) && s.full() {
+	if (strings.HasPrefix(call.FullMethodName, ourMethods) || strings.HasPrefix(call.FullMethodName, envoyMethods)) && s.full() {
 		return ctx, busyStatus
 	}
 	return ctx, nil

@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"errors"
 
+	envoy "github.com/envoyproxy/go-control-plane/envoy/service/ratelimit/v3"
+
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -37,9 +39,11 @@ type grpcServer struct {
 	s *Service
 }
 
-// RegisterGRPC serves api/proto/seki/v1.
+// RegisterGRPC serves api/proto/seki/v1, and the protocol of Envoy.
 func (s *Service) RegisterGRPC(r grpc.ServiceRegistrar) {
-	pb.RegisterDecisionServiceServer(r, grpcServer{s: s})
+	g := grpcServer{s: s}
+	pb.RegisterDecisionServiceServer(r, g)
+	envoy.RegisterRateLimitServiceServer(r, envoyServer{g: g})
 }
 
 func (g grpcServer) Decide(ctx context.Context, r *pb.DecideRequest) (out *pb.DecideResponse, err error) {
