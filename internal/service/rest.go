@@ -47,6 +47,7 @@ type restDecision struct {
 	Remaining int64       `json:"remaining"`
 	Retry     int64       `json:"retry_after_ms"`
 	Policy    string      `json:"policy_id"`
+	Version   int64       `json:"policy_version"`
 	Degraded  bool        `json:"degraded"`
 	Limits    []restLimit `json:"limits"`
 }
@@ -83,7 +84,7 @@ type restError struct {
 
 func toREST(o Outcome) *restDecision {
 	d := o.Decision
-	r := &restDecision{Allowed: d.Allowed, Reason: string(d.Reason), Degraded: d.Degraded, Limits: make([]restLimit, len(d.Limits))}
+	r := &restDecision{Version: d.Version, Allowed: d.Allowed, Reason: string(d.Reason), Degraded: d.Degraded, Limits: make([]restLimit, len(d.Limits))}
 	if l := deciding(d); l != nil {
 		r.Limit, r.Remaining, r.Retry, r.Policy = l.Capacity, l.Remaining, millis(l.Retry), l.Policy
 	}
