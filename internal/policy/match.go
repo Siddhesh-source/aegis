@@ -25,6 +25,7 @@ type Applied struct {
 	Limit  algorithm.Limit
 	Local  algorithm.Limit // what one node may give out alone, in mode local
 	Key    string          // where it counts; the part in braces is the partition
+	Share  float64         // of an adaptive limit that can be used now, or 0
 }
 
 // NoPolicyAllows reports what happens to a request that no policy matches.
