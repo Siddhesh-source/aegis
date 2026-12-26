@@ -320,4 +320,12 @@ var guards = []guard{
 		"now.Sub(u.read) >= r.Stale", "now.Sub(u.read) >= 1e6*r.Stale", "TestOldSignals", "./internal/adaptive"},
 	{"only trusted clients report signals", "internal/service/signals.go",
 		"if !c.Signals {", "if !c.Signals && c.Name == \"\" {", "TestAdaptivePolicy", "./internal/node"},
+	{"a flood leaves the shares of others alone", "internal/fair/fair.lua",
+		"local part = math.min(m.want, free * m[W] / total)", "local part = math.min(m.want, free)", "TestShares", "./internal/fair"},
+	{"a reserve is never lent", "internal/fair/fair.lua",
+		"capacity * (1 - reserved)", "capacity", "TestReserve", "./internal/fair"},
+	{"who asks seldom gets through", "internal/fair/fair.lua",
+		"math.max(last, m[REFUSED], 1)", "last", "TestSeldom", "./internal/fair"},
+	{"who starts late is not taken for small", "internal/fair/fair.lua",
+		"math.max(0.1, 1 - m[LATE])", "1", "TestLateStart", "./internal/fair"},
 }
