@@ -252,7 +252,7 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 func (s *Service) plan(c *Client, q Question) (*decision.Plan, *tenant, *Error) {
 	t, err := s.tenant(c, q.Namespace)
 	if err != nil {
-		return nil, nil, err
+		return nil, t, err
 	}
 	p, bad := t.release.Load().Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
 	return p, t, explain(context.Background(), bad)
