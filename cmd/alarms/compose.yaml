@@ -1,0 +1,10 @@
+# A second node for cmd/alarms, beside those of deploy/compose. It has a login
+# of its own for the policies, so that it can be locked out.
+services:
+  seki-2:
+    image: seki
+    volumes: ["../../deploy/compose/seki:/etc/seki:ro", "../../cmd/alarms/seki-2:/etc/seki-2:ro", "/var/lib/seki"]
+    command: -config /etc/seki-2/seki.json
+    ports: ["127.0.0.1:8082:8081"]
+    networks: {default: {aliases: [seki]}}
+    depends_on: {install: {condition: service_completed_successfully}}
