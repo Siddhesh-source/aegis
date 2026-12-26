@@ -56,6 +56,7 @@ func TestControlAPI(t *testing.T) {
 	call(operator, "GET", "/v1/versions/1?namespace=shop", "", 404)
 	call(operator, "POST", "/v1/policies:validate", policies, 200)
 	call(operator, "POST", "/v1/policies:validate", strings.Replace(policies, "standard", "strict", 1), 200) // no backend for it
+	call(operator, "POST", "/v1/policies:simulate", `{"policies":`+policies+`,"requests":[{"descriptors":{"user":"alice"},"times":9},{"after_ms":720000,"descriptors":{"user":"alice"}}]}`, 200)
 	save := `{"namespace":"shop","replaces":0,"action":"save","reason":"start","policies":` + policies + `}`
 	call(operator, "POST", "/v1/changes", save, 200)
 	call(operator, "POST", "/v1/changes", save, 409)
