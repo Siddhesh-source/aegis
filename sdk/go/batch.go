@@ -3,7 +3,7 @@ package seki
 import (
 	"context"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Result is what became of one item of a batch.

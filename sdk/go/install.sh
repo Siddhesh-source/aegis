@@ -4,25 +4,23 @@
 # run and app.
 set -eu
 from=$(cd "$(dirname "$0")/../.." && pwd)
-module="github.com/Siddhesh-source/seki"
+module="github.com/Siddhesh-source/seki/sdk/go"
 version=v0.0.1
-at="$1/proxy/github.com/!siddhesh-source/seki/@v"
+at="$1/proxy/github.com/!siddhesh-source/seki/sdk/go/@v"
 mkdir -p "$at" "$1/run.d" "$1/app.d"
-cp "$from/go.mod" "$at/$version.mod"
+cp "$from/sdk/go/go.mod" "$at/$version.mod"
 echo "{\"Version\":\"$version\"}" > "$at/$version.info"
-cd "$from"
+cd "$from/sdk/go"
 python3 - "$at/$version.zip" "$module@$version" <<'PACK'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w") as z:
-    for folder in ("api", "sdk/go"):
-        for at, _, names in os.walk(folder):
-            for name in names:
-                z.write(os.path.join(at, name), f"{sys.argv[2]}/{at}/{name}")
-    for name in ("go.mod", "LICENSE"):
-        z.write(name, f"{sys.argv[2]}/{name}")
+    for at, _, names in os.walk("."):
+        for name in names:
+            path = os.path.normpath(os.path.join(at, name))
+            z.write(path, f"{sys.argv[2]}/{path}")
 PACK
-cp sdk/go/testdata/driver.go "$1/run.d/main.go"
-cp examples/go/main.go "$1/app.d/main.go"
+cp testdata/driver.go "$1/run.d/main.go"
+cp "$from/examples/go/main.go" "$1/app.d/main.go"
 have=$(go env GOMODCACHE)
 cd "$1"
 # A cache of its own, so that this version is not taken for a real one later.

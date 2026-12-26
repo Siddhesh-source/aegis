@@ -23,7 +23,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Options of a client.

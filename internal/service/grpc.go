@@ -17,8 +17,8 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/decision"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 var codeOf = map[Code]codes.Code{

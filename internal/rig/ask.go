@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/load"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Policy limits each user of a namespace to so many requests a day, and

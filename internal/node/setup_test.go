@@ -33,9 +33,9 @@ import (
 
 	sdk "go.opentelemetry.io/otel/sdk/trace"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/node"
 	"github.com/Siddhesh-source/seki/internal/service"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 type object = map[string]any

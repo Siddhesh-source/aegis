@@ -4,7 +4,7 @@ syntax = "proto3";
 // may be added and never change their meaning.
 package seki.v1;
 
-option go_package = "github.com/Siddhesh-source/seki/api/seki/v1;sekiv1";
+option go_package = "github.com/Siddhesh-source/seki/sdk/go/sekiv1;sekiv1";
 option java_multiple_files = true;
 option java_package = "io.github.siddheshsource.seki.v1";
 

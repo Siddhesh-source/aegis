@@ -20,9 +20,9 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/service"
 	seki "github.com/Siddhesh-source/seki/sdk/go"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Rig can start nodes.

@@ -25,11 +25,11 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/bound"
 	"github.com/Siddhesh-source/seki/internal/evidence"
 	"github.com/Siddhesh-source/seki/internal/load"
 	"github.com/Siddhesh-source/seki/internal/rig"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // The limit of each key, and the traffic of bench/targets.json.
