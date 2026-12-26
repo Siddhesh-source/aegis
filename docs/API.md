@@ -137,11 +137,11 @@ $ sekictl -namespace shop -reason "too strict" -version 2 rollback
 
 ## 5. HTTP middleware
 
-It answers `429` for a used-up quota only, and `503` if the failure mode is `closed`.
+It answers `429` for a used-up quota only, and `503` if the failure mode is `closed`. If no policy matches and the namespace refuses that, it is a `403`. A misuse, such as a wrong token, is a `500` and is logged. Package [`sdk/go/limit`](../sdk/go/limit) has the same for gRPC.
 
 - `Retry-After` in whole seconds, rounded up.
 - `Cache-Control: no-store`: a `429` must not be cached ([RFC 6585](https://www.rfc-editor.org/rfc/rfc6585)).
-- Optional `RateLimit` and `RateLimit-Policy`, after [revision 12 of the IETF draft](https://www.ietf.org/archive/id/draft-ietf-httpapi-ratelimit-headers-12.txt). It is not a standard. It renamed its parameters between revisions 10 and 12, so the revision is a setting and the default is off.
+- Optional `RateLimit` and `RateLimit-Policy`, after [revision 12 of the IETF draft](https://www.ietf.org/archive/id/draft-ietf-httpapi-ratelimit-headers-12.txt). It is not a standard. It renamed its parameters between revisions 10 and 12, so the setting is called `Draft12`, and it is off by default.
 - `X-Forwarded-For` is read only from configured proxies, from right to left.
 
 ## 6. SDKs
