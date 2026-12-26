@@ -7,28 +7,47 @@ import (
 	"strings"
 )
 
-// maxAdded is how many lines one commit may add, without what tools write.
-const maxAdded = 200
+// Largest sizes that a reviewer can still read with care, in lines, without
+// what tools write.
+const (
+	maxAdded   = 200 // by one commit
+	maxChanged = 400 // by a pull request, added and removed
+)
 
-// checkSize says if a commit is too large to review at once.
+// checkSize says if a commit is too large.
 func checkSize(root, commit string) (string, error) {
-	out, err := exec.Command("git", "-C", root, "show", "--numstat", "--format=", commit, "--").Output()
-	if err != nil {
-		return "", fmt.Errorf("git show %s: %w", commit, err)
+	added, _, err := count(root, "show", "--format=", commit)
+	if err == nil && added > maxAdded {
+		return fmt.Sprintf("adds %d lines, at most %d (RULES.md §6): split it", added, maxAdded), nil
 	}
-	added := 0
+	return "", err
+}
+
+// checkPullRequest says if all changes of a branch together are too large.
+func checkPullRequest(root, commits string) ([]string, error) {
+	added, removed, err := count(root, "diff", commits)
+	if err == nil && added+removed > maxChanged {
+		return []string{fmt.Sprintf("the pull request changes %d lines, at most %d (RULES.md §6): split it", added+removed, maxChanged)}, nil
+	}
+	return nil, err
+}
+
+func count(root string, git ...string) (added, removed int, err error) {
+	args := append([]string{"-C", root, git[0], "--numstat"}, git[1:]...)
+	out, err := exec.Command("git", append(args, "--")...).Output()
+	if err != nil {
+		return 0, 0, fmt.Errorf("git %v: %w", git, err)
+	}
 	for line := range strings.Lines(string(out)) {
 		cells := strings.SplitN(strings.TrimSpace(line), "\t", 3)
 		if len(cells) != 3 || generated(cells[2]) {
 			continue
 		}
-		n, _ := strconv.Atoi(cells[0]) // "-" for a binary file
-		added += n
+		plus, _ := strconv.Atoi(cells[0]) // "-" for a binary file
+		minus, _ := strconv.Atoi(cells[1])
+		added, removed = added+plus, removed+minus
 	}
-	if added > maxAdded {
-		return fmt.Sprintf("adds %d lines, at most %d (RULES.md §6): split it", added, maxAdded), nil
-	}
-	return "", nil
+	return added, removed, nil
 }
 
 func generated(path string) bool {

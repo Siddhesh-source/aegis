@@ -33,6 +33,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           go run ./cmd/repocheck commits "$BASE..$HEAD"
+          go run ./cmd/repocheck size "$BASE...$HEAD"
           go run ./cmd/repocheck regressions "$BASE"
       - name: Pull request title and text
         env:

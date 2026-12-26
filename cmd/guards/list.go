@@ -41,6 +41,8 @@ var guards = []guard{
 		`if status[r.ticket] == "Done" {`, "if false {", "TestEvidenceIsEnforced", ""},
 	{"a commit is small enough to review", "cmd/repocheck/size.go",
 		"added > maxAdded", "false", "TestCommitSize", ""},
+	{"a pull request is small enough to review", "cmd/repocheck/size.go",
+		"added+removed > maxChanged", "false", "TestPullRequestSize", ""},
 	{"a clear regression blocks", repoFile,
 		"after < before*0.9", "after < before*0.5", "TestRegressionsBlock", ""},
 	{"a test without Docker fails", "internal/testenv/testenv.go",

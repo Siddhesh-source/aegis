@@ -194,6 +194,34 @@ func TestCommitSize(t *testing.T) {
 	}
 }
 
+func TestPullRequestSize(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	commit := func(name string, lines int) {
+		write(t, root, name, strings.Repeat("x\n", lines))
+		git("add", ".")
+		git("commit", "-q", "-m", "change")
+	}
+	git("init", "-q")
+	commit("old.go", 150)
+	git("tag", "base")
+	commit("old.go", 0) // removed lines count as well
+	commit("a.go", 200)
+	commit("b.go", 50)
+	commit("bench/results/B01.json", 900)
+	for i, large := range []bool{false, true} {
+		if p, err := checkPullRequest(root, "base...HEAD"); err != nil || (len(p) > 0) != large {
+			t.Errorf("got %q %v, want a problem: %v", p, err, large)
+		}
+		commit("c.go", i+1)
+	}
+}
+
 func write(t *testing.T, root, name, text string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(name))

@@ -57,7 +57,7 @@ Binding for everyone who changes this repository, people and tools alike. **Chec
 3. One logical change for each commit. A summary that needs "and" is two commits. A refactoring comes before the feature, in a commit of its own. Every commit builds and passes its tests. **Checked:** a commit adds at most 200 lines, without generated files and results. The body says why.
 4. Branches: `type/issue-short-name`, for example `feat/2-gcra-script`.
 5. **Checked:** `main` changes only by pull request with green CI, and every pull request is squashed into one commit there. A branch may have as many commits as the work needs; they stay readable in the pull request. CI runs on pull requests only: a branch must be up to date with `main` before the merge, so running it again on `main` would repeat the same check. No force push to `main`.
-6. Every pull request names its issue. It closes a ticket only when the ticket is done.
+6. Every pull request is one piece of work, reviewed in under an hour: best below 200 changed lines. **Checked:** at most 400, added and removed, without generated files and results. Larger work comes as several, each complete: a refactoring first, then thin slices. It names its issue, and closes a ticket only when the ticket is done.
 7. No secrets, no `.env`, no personal paths.
 8. Nothing on AWS may cost money ([D-014](docs/DECISIONS.md)). Creating anything there needs the owner's approval.
 
