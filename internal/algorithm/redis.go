@@ -95,6 +95,10 @@ type Request struct {
 	// for; it has no spaces. Both are empty for a request without an ID.
 	Record, Asks string
 
+	// Own says that the record is only there to give the request back. No
+	// caller will repeat it.
+	Own bool
+
 	// Known says that nothing new may be stored: the request is refused with
 	// ErrNewKeys if a limit has no state yet. A repetition is still answered.
 	Known bool
@@ -107,6 +111,7 @@ type Decision struct {
 	Retry     int64 // after a refusal: microseconds until the same request fits, if nobody else asks
 	Reset     int64 // microseconds until nothing counts any more
 	At        int64 // when it was judged; never goes back for one key, except with GCRA
+	Unasked   bool  // another limit is known to refuse, so nobody asked this one
 }
 
 // Answer is the decision for a whole request.
