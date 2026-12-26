@@ -278,4 +278,12 @@ var guards = []guard{
 		"r.Cost < k.cost || ", "", "TestRefusals", "./internal/resilience"},
 	{"a record ends when it should", "internal/algorithm/lua/decide.lua",
 		"'PX', ARGV[4])", "'PX', 60000)", "TestShortRecord", "./internal/storage"},
+	{"a budget ends", "internal/lease/leased.go",
+		"h.left >= r.Cost && now.Before(h.ends)", "h.left >= r.Cost", "TestLateNode", "./internal/lease"},
+	{"a budget ends with its window", "internal/lease/leased.go",
+		"c.Limit.Kind == algorithm.FixedWindow {", "c.Limit.Kind == \"\" {", "TestWindowEnds", "./internal/lease"},
+	{"the backend forgets a budget at its end", "internal/lease/leased.go",
+		"Own: true, Keep: Time,", "Own: true,", "TestLateNode", "./internal/lease"},
+	{"a quiet node gives back", "internal/lease/return.go",
+		"quiet || now.After", "quiet && now.IsZero() || now.After", "TestQuietNode", "./internal/lease"},
 }
