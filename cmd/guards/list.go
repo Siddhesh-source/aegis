@@ -148,7 +148,7 @@ var guards = []guard{
 	{"wrong times hide less than one request", boundFile,
 		"wide{lo: uint64(r.Slack)}", "wide{lo: uint64(r.Slack) * 2}", "TestRateWithSlack", ""},
 	{"a caller only reaches its own namespaces", serviceFile,
-		"!slices.Contains(c.Namespaces, q.Namespace)", "s.tenants[q.Namespace] == nil && !slices.Contains(c.Namespaces, q.Namespace)", "TestNamespacesAreSeparate", nodeTests},
+		"!slices.Contains(c.Namespaces, q.Namespace)", "t == nil && !slices.Contains(c.Namespaces, q.Namespace)", "TestNamespacesAreSeparate", nodeTests},
 	{"the namespaces of others look like missing ones", serviceFile,
 		`Code: Forbidden, Text: "this credential is not good for that namespace"`,
 		`Code: Forbidden, Text: fmt.Sprint("exists: ", t != nil)`, "TestNamespacesAreSeparate", nodeTests},
