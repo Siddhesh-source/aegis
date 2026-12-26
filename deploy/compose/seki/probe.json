@@ -1,0 +1,8 @@
+{
+  "namespace": "probe",
+  "policies": [
+    {"id": "probe", "match": {"probe": "*"}, "required": true,
+     "algorithm": {"type": "sliding_window_log", "limit": 20, "window": "1h"},
+     "profile": "standard", "accounting": "atomic", "on_failure": {"mode": "closed"}}
+  ]
+}

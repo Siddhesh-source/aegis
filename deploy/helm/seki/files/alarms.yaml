@@ -1,0 +1,74 @@
+# The alarms of Seki, for Prometheus. Each has a runbook in docs/RUNBOOKS.md.
+# cmd/alarms triggers every one of them on purpose.
+groups:
+  - name: seki-targets
+    interval: 15s
+    rules:
+      # A decision counts as bad if it was degraded, took more than 50 ms, or did
+      # not happen for a reason that is not the fault of the caller.
+      - record: seki:decisions:rate
+        expr: sum(rate(seki_decisions_total{outcome!="error"}[1m])) + (sum(rate(seki_decisions_total{outcome="error",reason=~"UNAVAILABLE|INTERNAL|OVERLOADED|DEADLINE_EXCEEDED"}[1m])) or vector(0))
+      - record: seki:decisions_bad:rate
+        expr: >-
+          (sum(rate(seki_decisions_total{outcome!="error",degraded="true"}[1m])) or vector(0))
+          + (sum(rate(seki_decisions_total{outcome="error",reason=~"UNAVAILABLE|INTERNAL|OVERLOADED|DEADLINE_EXCEEDED"}[1m])) or vector(0))
+          + (sum(rate(seki_decision_seconds_count{outcome!="error"}[1m])) - sum(rate(seki_decision_seconds_bucket{outcome!="error",le="0.05"}[1m])))
+      # 99.99% in 30 days. At 14.4 times the allowed rate, 2% of the budget is
+      # gone in an hour. The short window ends the alarm soon after the cause.
+      - alert: SekiErrorBudgetFast
+        expr: >-
+          avg_over_time(seki:decisions_bad:rate[1h]) > 14.4 * 0.0001 * avg_over_time(seki:decisions:rate[1h])
+          and avg_over_time(seki:decisions_bad:rate[5m]) > 14.4 * 0.0001 * avg_over_time(seki:decisions:rate[5m])
+        labels: {severity: page}
+        annotations: {summary: "The error budget of a month lasts two days at this rate", runbook: error-budget}
+      - alert: SekiErrorBudgetSlow
+        expr: >-
+          avg_over_time(seki:decisions_bad:rate[6h]) > 6 * 0.0001 * avg_over_time(seki:decisions:rate[6h])
+          and avg_over_time(seki:decisions_bad:rate[30m]) > 6 * 0.0001 * avg_over_time(seki:decisions:rate[30m])
+        labels: {severity: page}
+        annotations: {summary: "The error budget of a month lasts five days at this rate", runbook: error-budget}
+      - alert: SekiDegraded
+        expr: sum by (namespace) (rate(seki_decisions_total{degraded="true"}[1m])) > 0
+        for: 30s
+        labels: {severity: page}
+        annotations: {summary: "Failure modes decide for {{ $labels.namespace }}: a backend does not answer", runbook: degraded}
+
+  - name: seki-correctness
+    interval: 15s
+    rules:
+      # seki-probe uses a limit up again and again, and knows what it allows.
+      - alert: SekiTooManyAdmitted
+        expr: increase(seki_probe_excess_total[10m]) > 0
+        labels: {severity: page}
+        annotations: {summary: "A limit let through more than it allows", runbook: excess}
+      - alert: SekiProbeSilent
+        expr: time() - seki_probe_last_round_timestamp_seconds > 300 or absent_over_time(seki_probe_last_round_timestamp_seconds[5m])
+        labels: {severity: ticket}
+        annotations: {summary: "Nobody has checked a limit for five minutes", runbook: excess}
+      - alert: SekiPoliciesDiffer
+        expr: max by (namespace) (seki_policy_revision) != min by (namespace) (seki_policy_revision)
+        for: 1m
+        labels: {severity: ticket}
+        annotations: {summary: "Nodes run different policies for {{ $labels.namespace }}", runbook: policies}
+      - alert: SekiRefusalsJumped
+        expr: >-
+          sum by (namespace) (rate(seki_decisions_total{outcome="refused",degraded="false"}[2m])) / sum by (namespace) (rate(seki_decisions_total{outcome!="error"}[2m]))
+          > 0.1 + 2 * ((sum by (namespace) (rate(seki_decisions_total{outcome="refused",degraded="false"}[10m] offset 10m)) or 0 * sum by (namespace) (rate(seki_decisions_total[10m] offset 10m))) / sum by (namespace) (rate(seki_decisions_total{outcome!="error"}[10m] offset 10m)))
+          and on (namespace) max by (namespace) (changes(seki_policy_revision[15m])) > 0
+        labels: {severity: page}
+        annotations: {summary: "Since a change of policies, {{ $labels.namespace }} refuses much more", runbook: rollback}
+
+  - name: seki-capacity
+    interval: 15s
+    rules:
+      - alert: SekiRedisFull
+        expr: max by (backend) (seki_backend_memory_ratio) > 0.75
+        for: 1m
+        labels: {severity: ticket}
+        annotations: {summary: "Redis uses {{ $value | humanizePercentage }} of its memory; at 100% no limit can start", runbook: memory}
+      - alert: SekiBudgetsLost
+        # Longer than the 5 minutes that a single failure stays visible.
+        expr: sum by (kind) (increase(seki_lease_wasted_tokens_total[5m])) > 0
+        for: 6m
+        labels: {severity: ticket}
+        annotations: {summary: "Budgets ({{ $labels.kind }}) are neither spent nor given back", runbook: leases}

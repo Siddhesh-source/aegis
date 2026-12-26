@@ -1,0 +1,11 @@
+# Pages go out at once, tickets are collected. Both go to a program on this
+# machine, if one listens on port 9094. Put your pager and your tickets here.
+route:
+  receiver: tickets
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 1m
+  routes: [{matchers: [severity = page], receiver: pages, group_wait: 0s}]
+receivers:
+  - {name: pages, webhook_configs: [{url: "http://host.docker.internal:9094/pages"}]}
+  - {name: tickets, webhook_configs: [{url: "http://host.docker.internal:9094/tickets"}]}

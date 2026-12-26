@@ -1,0 +1,4 @@
+{"operators": [
+  {"name": "you", "roles": ["viewer", "editor", "publisher", "auditor"], "namespaces": ["*"],
+   "tokens": [{"sha256": "9081aa94828a7b03c23e0b89c108dcd85c4b2cc120c2b7f47f112b773c594a3b"}]}
+]}

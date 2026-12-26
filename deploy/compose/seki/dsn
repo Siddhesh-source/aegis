@@ -1,0 +1,1 @@
+postgres://postgres:everybody-knows-this@postgres:5432/seki?sslmode=disable

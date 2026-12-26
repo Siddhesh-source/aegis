@@ -1,0 +1,8 @@
+{{- with .Values.prometheusRule }}{{ if .enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "seki.name" $ }}
+  labels: {{- merge (include "seki.labels" $ | fromYaml) .labels | toYaml | nindent 4 }}
+spec: {{- $.Files.Get "files/alarms.yaml" | nindent 2 }}
+{{- end }}{{ end }}

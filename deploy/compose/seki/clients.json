@@ -1,0 +1,6 @@
+{
+  "clients": [
+    {"name": "checkout", "namespaces": ["shop"], "tokens": [{"sha256": "faefdbed7548b4910a31f804769abac451b84bae1a923695f74ea66d98083788"}]},
+    {"name": "probe", "namespaces": ["probe"], "tokens": [{"sha256": "0fd8f4ea67025fa88628ba709b72855ccdb9db46ce27dfbae8984bd3e2962f54"}]}
+  ]
+}
