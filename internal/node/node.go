@@ -52,6 +52,7 @@ type Node struct {
 	backends []storage.Backend
 	gates    []*resilience.Gate // one for each backend
 	budgets  *lease.Budgets
+	holders  *service.Holders
 	returned chan struct{}  // closed when they were given back
 	key      []byte         // hashes what callers send
 	store    *control.Store // of policies, or nil
@@ -111,6 +112,7 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 		}
 		if svc == nil {
 			svc = service.New(releases, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
+			svc.SetHolders(n.holders)
 		} else {
 			svc.SetClients(all)
 		}
@@ -181,6 +183,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err := n.add(work, "redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout)); err != nil {
 			return nil, err
 		}
+		n.holders = &service.Holders{Places: lease.NewPlaces(r.Client()), Gate: n.gates[0]}
 	}
 	if c.Postgres != nil {
 		dsn, err := secret(c.Postgres.DSNFile)
