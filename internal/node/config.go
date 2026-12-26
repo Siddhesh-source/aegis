@@ -51,8 +51,16 @@ type Config struct {
 	} `json:"postgres"`
 
 	KeySecretFile string   `json:"key_secret_file"` // all nodes need the same
-	Policies      []string `json:"policies"`        // one file for each namespace
+	Policies      []string `json:"policies"`        // one file for each namespace, or control
 	Clients       string   `json:"clients"`
+
+	// Control brings the policies from a database, and changes them while the
+	// node runs.
+	Control *struct {
+		DSNFile   string `json:"dsn_file"`
+		Snapshots string `json:"snapshots"` // a folder for the last good policies
+		Name      string `json:"name"`      // of this node, its host name if not set
+	} `json:"control"`
 
 	Timeout     policy.Duration `json:"timeout"`         // for one decision
 	MaxInFlight int             `json:"max_in_flight"`   // decisions at once
@@ -84,8 +92,13 @@ func ReadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: text after the end", path)
 	}
 	if c.Share == 0 {
-		if c.Share = 1; len(c.Policies) > 1 {
+		if c.Share = 1; len(c.Policies) > 1 || c.Control != nil {
 			c.Share = .5
+		}
+	}
+	if c.Control != nil && c.Control.Name == "" {
+		if c.Control.Name, err = os.Hostname(); err != nil {
+			return nil, err
 		}
 	}
 	if c.Redis != nil && c.Redis.Timeout == 0 {
@@ -117,8 +130,12 @@ func (c *Config) check() error {
 		return errors.New("each backend needs a pool size")
 	case c.Postgres != nil && c.Postgres.DSNFile == "":
 		return errors.New("postgres needs a dsn_file")
-	case c.KeySecretFile == "" || c.Clients == "" || len(c.Policies) == 0:
-		return errors.New("needs key_secret_file, clients and policies")
+	case c.KeySecretFile == "" || c.Clients == "":
+		return errors.New("needs key_secret_file and clients")
+	case (len(c.Policies) == 0) == (c.Control == nil):
+		return errors.New("needs policies from files or from control; choose one")
+	case c.Control != nil && (c.Control.DSNFile == "" || c.Control.Snapshots == ""):
+		return errors.New("control needs a dsn_file and a folder for snapshots")
 	case c.Timeout <= 0 || c.MaxInFlight < 1 || c.Drain < 0:
 		return errors.New("timeout and max_in_flight must be positive, drain not negative")
 	case c.Share < 0 || c.Share > 1:
@@ -146,19 +163,14 @@ func (c *Config) locate(folder string) {
 	if c.Postgres != nil {
 		paths = append(paths, &c.Postgres.DSNFile)
 	}
+	if c.Control != nil {
+		paths = append(paths, &c.Control.DSNFile, &c.Control.Snapshots)
+	}
 	for _, p := range paths {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(folder, *p)
 		}
 	}
-}
-
-// DSN reads the address of PostgreSQL.
-func (c *Config) DSN() (string, error) {
-	if c.Postgres == nil {
-		return "", errors.New("the configuration has no postgres")
-	}
-	return secret(c.Postgres.DSNFile)
 }
 
 // secret reads a file with one secret. A newline at the end is not part of it.

@@ -1,7 +1,7 @@
 // Command seki runs one node.
 //
 //	seki -config FILE           answer until SIGTERM
-//	seki -config FILE install   create or upgrade the schema in PostgreSQL
+//	seki -config FILE install   create or upgrade the schemas in PostgreSQL
 //	seki token                  make a credential for a client
 package main
 
@@ -19,7 +19,6 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/node"
 	"github.com/Siddhesh-source/seki/internal/service"
-	"github.com/Siddhesh-source/seki/internal/storage"
 )
 
 func main() {
@@ -52,11 +51,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	switch flag.Arg(0) {
 	case "":
 	case "install":
-		dsn, err := c.DSN()
-		if err != nil {
-			return err
-		}
-		return storage.InstallPostgres(ctx, dsn)
+		return node.Install(ctx, c)
 	default:
 		return fmt.Errorf("unknown command %q", flag.Arg(0))
 	}

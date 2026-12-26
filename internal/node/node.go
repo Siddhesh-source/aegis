@@ -1,7 +1,6 @@
 package node
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -22,8 +20,8 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
-	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/service"
 	"github.com/Siddhesh-source/seki/internal/storage"
@@ -48,6 +46,8 @@ type Node struct {
 	tel      *service.Telemetry
 	backends []storage.Backend
 	gates    []*resilience.Gate // one for each backend
+	key      []byte             // hashes what callers send
+	store    *control.Store     // of policies, or nil
 	failed   chan error
 	stop     context.CancelFunc // of the work in the background
 }
@@ -63,6 +63,9 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			stop()
 			for _, b := range n.backends {
 				b.Close()
+			}
+			if n.store != nil {
+				n.store.Close()
 			}
 		}
 	}()
@@ -86,7 +89,7 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	if err != nil {
 		return nil, err
 	}
-	known := func(namespace string) bool { return releases[namespace] != nil }
+	known := func(namespace string) bool { return c.Control != nil || releases[namespace] != nil }
 	var svc *service.Service
 	clients := &watched{what: "clients", paths: []string{c.Clients}, use: func(b [][]byte) error {
 		all, err := service.ParseClients(b[0], known)
@@ -112,6 +115,11 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	}
 	for _, g := range groups {
 		if _, err := g.load(); err != nil {
+			return nil, err
+		}
+	}
+	if c.Control != nil {
+		if err := n.follow(ctx, work, c, svc); err != nil {
 			return nil, err
 		}
 	}
@@ -150,7 +158,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		}
 	}
 	if c.Postgres != nil {
-		dsn, err := c.DSN()
+		dsn, err := secret(c.Postgres.DSNFile)
 		if err != nil {
 			return nil, err
 		}
@@ -167,30 +175,8 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 	if err != nil {
 		return nil, err
 	}
-	releases := map[string]*decision.Release{}
-	for _, path := range c.Policies {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		set, err := policy.Parse(bytes.NewReader(text))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if releases[set.Namespace] != nil {
-			return nil, fmt.Errorf("%s: the namespace %s has two files", path, set.Namespace)
-		}
-		compiled, problems := policy.Compile(set, decision.Offers(n.backends...), []byte(key))
-		if len(problems) > 0 {
-			return nil, fmt.Errorf("%s: %v", path, problems)
-		}
-		own := make([]storage.Backend, len(n.backends))
-		for i, b := range n.backends {
-			own[i] = n.gates[i].For(set.Namespace, b)
-		}
-		releases[set.Namespace] = &decision.Release{Engine: decision.New(compiled, own...)}
-	}
-	return releases, nil
+	n.key = []byte(key)
+	return n.files(c.Policies)
 }
 
 // add puts a gate before a backend. It has as many places as the pool has
@@ -367,6 +353,9 @@ func (n *Node) Stop() error {
 	err = errors.Join(err, n.tel.Close(ctx))
 	for _, b := range n.backends {
 		err = errors.Join(err, b.Close())
+	}
+	if n.store != nil {
+		n.store.Close()
 	}
 	return errors.Join(err, n.admin.Shutdown(ctx))
 }
