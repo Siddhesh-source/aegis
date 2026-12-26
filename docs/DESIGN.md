@@ -161,6 +161,10 @@ stateDiagram-v2
 
 A version never changes once saved. Nodes ask for new versions every 2 seconds and also get a notification; asking makes it reliable, notifying makes it quick. A node checks a snapshot completely, saves it to disk, then swaps one pointer. No request ever sees half a version. A rollback is a new, higher version number with old content, so numbers only rise.
 
+**One table is the state and the audit log.** Each change is a row with the next revision of its namespace, and the newest row says what runs. So no change can miss from the log, and the primary key lets only one of two writers in ([D-045](DECISIONS.md)). The program can add rows. It has no right to edit them, and a trigger stops the owner too.
+
+**A new version keeps the counters** of every policy whose key, algorithm and window stay the same. A canary counts together with the active version, so nobody gets both limits.
+
 ## 11. Technology
 
 | Choice | Why |

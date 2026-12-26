@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -269,3 +270,29 @@ var fuzzed = func() *Compiled {
 	}
 	return c
 }()
+
+// A share is right within one point over 100,000 callers.
+func TestCohort(t *testing.T) {
+	c := &Compiled{set: Set{Namespace: "shop"}, hash: []byte("0123456789abcdef0123456789abcdef")}
+	const callers = 100_000
+	in, both := 0, 0
+	for i := range callers {
+		first, _ := c.Cohort("user", strconv.Itoa(i), 7)
+		second, _ := c.Cohort("user", strconv.Itoa(i), 8)
+		if first < 1000 {
+			in++
+			if second < 1000 {
+				both++
+			}
+		}
+	}
+	if share := float64(in) / callers; share < .09 || share > .11 {
+		t.Errorf("a share of 10%% holds %.1f%%", 100*share)
+	}
+	if both > in/5 {
+		t.Errorf("%d of %d callers are in the next canary as well", both, in)
+	}
+	if _, ok := c.Cohort("user", "", 7); ok {
+		t.Error("a request without the descriptor has a place")
+	}
+}

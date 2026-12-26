@@ -35,6 +35,7 @@ const (
 	Reason_REASON_NO_POLICY           Reason = 4
 	Reason_REASON_BACKEND_UNAVAILABLE Reason = 5
 	Reason_REASON_CARDINALITY_LIMIT   Reason = 6
+	Reason_REASON_POLICY_STALE        Reason = 7
 )
 
 // Enum value maps for Reason.
@@ -47,6 +48,7 @@ var (
 		4: "REASON_NO_POLICY",
 		5: "REASON_BACKEND_UNAVAILABLE",
 		6: "REASON_CARDINALITY_LIMIT",
+		7: "REASON_POLICY_STALE",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":         0,
@@ -56,6 +58,7 @@ var (
 		"REASON_NO_POLICY":           4,
 		"REASON_BACKEND_UNAVAILABLE": 5,
 		"REASON_CARDINALITY_LIMIT":   6,
+		"REASON_POLICY_STALE":        7,
 	}
 )
 
@@ -171,7 +174,10 @@ type DecideResponse struct {
 	Limits       []*LimitResult `protobuf:"bytes,7,rep,name=limits,proto3" json:"limits,omitempty"`
 	// A backend was away for at least one limit, and the failure mode of its
 	// policy was used.
-	Degraded      bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
+	Degraded bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
+	// The version of the policies that decided, for all limits together. 0 if
+	// the policies come from a file.
+	PolicyVersion int64 `protobuf:"varint,9,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -260,6 +266,13 @@ func (x *DecideResponse) GetDegraded() bool {
 		return x.Degraded
 	}
 	return false
+}
+
+func (x *DecideResponse) GetPolicyVersion() int64 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
 }
 
 type LimitResult struct {
@@ -604,7 +617,7 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x10DescriptorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\a\n" +
-	"\x05_cost\"\x94\x02\n" +
+	"\x05_cost\"\xbb\x02\n" +
 	"\x0eDecideResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12'\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x0f.seki.v1.ReasonR\x06reason\x12\x14\n" +
@@ -613,7 +626,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x0eretry_after_ms\x18\x05 \x01(\x03R\fretryAfterMs\x12\x1b\n" +
 	"\tpolicy_id\x18\x06 \x01(\tR\bpolicyId\x12,\n" +
 	"\x06limits\x18\a \x03(\v2\x14.seki.v1.LimitResultR\x06limits\x12\x1a\n" +
-	"\bdegraded\x18\b \x01(\bR\bdegraded\"\xf4\x01\n" +
+	"\bdegraded\x18\b \x01(\bR\bdegraded\x12%\n" +
+	"\x0epolicy_version\x18\t \x01(\x03R\rpolicyVersion\"\xf4\x01\n" +
 	"\vLimitResult\x12\x1b\n" +
 	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x18\n" +
@@ -633,7 +647,7 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x06result\"5\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*\xbb\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\xd4\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REASON_WITHIN_QUOTA\x10\x01\x12\x19\n" +
@@ -641,7 +655,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\rREASON_EXEMPT\x10\x03\x12\x14\n" +
 	"\x10REASON_NO_POLICY\x10\x04\x12\x1e\n" +
 	"\x1aREASON_BACKEND_UNAVAILABLE\x10\x05\x12\x1c\n" +
-	"\x18REASON_CARDINALITY_LIMIT\x10\x062\x96\x01\n" +
+	"\x18REASON_CARDINALITY_LIMIT\x10\x06\x12\x17\n" +
+	"\x13REASON_POLICY_STALE\x10\a2\x96\x01\n" +
 	"\x0fDecisionService\x129\n" +
 	"\x06Decide\x12\x16.seki.v1.DecideRequest\x1a\x17.seki.v1.DecideResponse\x12H\n" +
 	"\vDecideBatch\x12\x1b.seki.v1.DecideBatchRequest\x1a\x1c.seki.v1.DecideBatchResponseBX\n" +

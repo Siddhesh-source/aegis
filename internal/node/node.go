@@ -1,7 +1,6 @@
 package node
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +20,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
@@ -36,7 +35,7 @@ const (
 
 // Node is one running server.
 type Node struct {
-	REST, GRPC, Admin string // where it listens
+	REST, GRPC, Admin, Control string // where it listens
 
 	log      *slog.Logger
 	drain    time.Duration
@@ -45,9 +44,13 @@ type Node struct {
 	grpc     *grpc.Server
 	health   *health.Server
 	admin    *http.Server
+	api      *control.API // for operators, or nil
+	control  *http.Server
 	tel      *service.Telemetry
 	backends []storage.Backend
 	gates    []*resilience.Gate // one for each backend
+	key      []byte             // hashes what callers send
+	store    *control.Store     // of policies, or nil
 	failed   chan error
 	stop     context.CancelFunc // of the work in the background
 }
@@ -55,7 +58,7 @@ type Node struct {
 // Start opens everything and begins to answer. The exporter of traces is only
 // for tests; nil means the one in the configuration.
 func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExporter) (_ *Node, err error) {
-	n := &Node{log: log, drain: time.Duration(c.Drain), failed: make(chan error, 3)}
+	n := &Node{log: log, drain: time.Duration(c.Drain), failed: make(chan error, 4)}
 	work, stop := context.WithCancel(context.WithoutCancel(ctx))
 	n.stop = stop
 	defer func() {
@@ -63,6 +66,9 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			stop()
 			for _, b := range n.backends {
 				b.Close()
+			}
+			if n.store != nil {
+				n.store.Close()
 			}
 		}
 	}()
@@ -82,11 +88,11 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	}
 	n.tel = service.NewTelemetry(log, to)
 
-	engines, err := n.open(ctx, work, c)
+	releases, err := n.open(ctx, work, c)
 	if err != nil {
 		return nil, err
 	}
-	known := func(namespace string) bool { return engines[namespace] != nil }
+	known := func(namespace string) bool { return c.Control != nil || releases[namespace] != nil }
 	var svc *service.Service
 	clients := &watched{what: "clients", paths: []string{c.Clients}, use: func(b [][]byte) error {
 		all, err := service.ParseClients(b[0], known)
@@ -94,13 +100,25 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			return err
 		}
 		if svc == nil {
-			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
+			svc = service.New(releases, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
 		} else {
 			svc.SetClients(all)
 		}
 		return nil
 	}}
 	groups := []*watched{clients}
+	if c.Control != nil && c.Control.Listen != "" {
+		n.api = &control.API{Log: log, Compile: func(s *policy.Set) (*policy.Compiled, []policy.Problem) {
+			return policy.Compile(s, decision.Offers(n.backends...), n.key)
+		}}
+		groups = append(groups, &watched{what: "operators", paths: []string{c.Control.Operators}, use: func(b [][]byte) error {
+			all, err := control.ParseOperators(b[0])
+			if err == nil {
+				n.api.SetOperators(all)
+			}
+			return err
+		}})
+	}
 	id := &identity{}
 	if c.TLS != nil {
 		paths := []string{c.TLS.Certificate, c.TLS.Key}
@@ -115,6 +133,11 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			return nil, err
 		}
 	}
+	if c.Control != nil {
+		if err := n.follow(ctx, work, c, svc); err != nil {
+			return nil, err
+		}
+	}
 	if err := n.listen(ctx, c, svc, id); err != nil {
 		return nil, err
 	}
@@ -124,8 +147,8 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	return n, nil
 }
 
-// open connects to the backends and builds an engine for each namespace.
-func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.Engine, error) {
+// open connects to the backends and builds a release for each namespace.
+func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.Release, error) {
 	timeout := time.Duration(c.Timeout)
 	if c.Redis != nil {
 		o := storage.RedisOptions{Addrs: c.Redis.Addresses, Master: c.Redis.Master, Cluster: c.Redis.Cluster,
@@ -150,7 +173,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		}
 	}
 	if c.Postgres != nil {
-		dsn, err := c.DSN()
+		dsn, err := secret(c.Postgres.DSNFile)
 		if err != nil {
 			return nil, err
 		}
@@ -167,30 +190,8 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 	if err != nil {
 		return nil, err
 	}
-	engines := map[string]*decision.Engine{}
-	for _, path := range c.Policies {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		set, err := policy.Parse(bytes.NewReader(text))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if engines[set.Namespace] != nil {
-			return nil, fmt.Errorf("%s: the namespace %s has two files", path, set.Namespace)
-		}
-		compiled, problems := policy.Compile(set, decision.Offers(n.backends...), []byte(key))
-		if len(problems) > 0 {
-			return nil, fmt.Errorf("%s: %v", path, problems)
-		}
-		own := make([]storage.Backend, len(n.backends))
-		for i, b := range n.backends {
-			own[i] = n.gates[i].For(set.Namespace, b)
-		}
-		engines[set.Namespace] = decision.New(compiled, own...)
-	}
-	return engines, nil
+	n.key = []byte(key)
+	return n.files(c.Policies)
 }
 
 // add puts a gate before a backend. It has as many places as the pool has
@@ -284,6 +285,21 @@ func (n *Node) listen(ctx context.Context, c *Config, svc *service.Service, id *
 		return err
 	}
 
+	if n.api != nil {
+		l, err := at(c.Control.Listen, &n.Control)
+		if err != nil {
+			return err
+		}
+		n.api.Store = n.store
+		n.control = server(n.api.Handler(), 5*time.Second)
+		serve := func() error { return n.control.Serve(l) }
+		if c.TLS != nil {
+			n.control.TLSConfig = id.config()
+			serve = func() error { return n.control.ServeTLS(l, "", "") }
+		}
+		go func() { n.failed <- serve() }()
+	}
+
 	n.rest = server(svc.REST(), time.Duration(c.Timeout))
 	o := []grpc.ServerOption{
 		grpc.InTapHandle(svc.Tap), grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(256), grpc.MaxHeaderListSize(16 << 10),
@@ -357,6 +373,9 @@ func (n *Node) Stop() error {
 		n.grpc.GracefulStop()
 	}()
 	err := n.rest.Shutdown(ctx)
+	if n.control != nil {
+		err = errors.Join(err, n.control.Shutdown(ctx))
+	}
 	select {
 	case <-over:
 	case <-ctx.Done():
@@ -367,6 +386,9 @@ func (n *Node) Stop() error {
 	err = errors.Join(err, n.tel.Close(ctx))
 	for _, b := range n.backends {
 		err = errors.Join(err, b.Close())
+	}
+	if n.store != nil {
+		n.store.Close()
 	}
 	return errors.Join(err, n.admin.Shutdown(ctx))
 }

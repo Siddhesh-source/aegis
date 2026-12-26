@@ -35,6 +35,10 @@ const (
 	// Unavailable means that a backend was away and nobody's quota is known to
 	// be used up. The failure mode decided.
 	Unavailable Reason = "BACKEND_UNAVAILABLE"
+
+	// PolicyStale means that the policies are older than their max_age. The
+	// failure mode decided.
+	PolicyStale Reason = "POLICY_STALE"
 )
 
 // MaxID is the longest request ID, in bytes.
@@ -64,6 +68,7 @@ type Limit struct {
 
 // Decision is the answer to a request.
 type Decision struct {
+	Version  int64 // of the policies
 	Allowed  bool
 	Reason   Reason
 	Repeated bool  // this ID was decided before
@@ -79,6 +84,7 @@ type Engine struct {
 	backends map[policy.Profile]storage.Backend
 	local    *resilience.Local
 	fresh    *resilience.Budget // of new keys
+	shadows  chan struct{}      // places for shadow decisions
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -101,7 +107,7 @@ func Offers(backends ...storage.Backend) policy.Backend {
 // backends.
 func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
 	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal),
-		fresh: resilience.NewBudget(p.NewKeys())}
+		fresh: resilience.NewBudget(p.NewKeys()), shadows: make(chan struct{}, maxShadows)}
 	for _, b := range backends {
 		e.backends[b.Profile()] = b
 	}
@@ -129,6 +135,11 @@ type Plan struct {
 	counted []policy.Applied
 	parts   []*part
 	known   Decision // the answer, if nothing has to count
+
+	version int64
+	old     bool   // nobody knows whether these are still the policies
+	trial   *Trial // a shadow that decides as well
+	asked   Request
 }
 
 // Decide answers a request. After an error that is not policy.ErrInvalid,
@@ -187,8 +198,7 @@ func (p *Plan) Keys() []string {
 	return keys
 }
 
-// Decide counts. Call it once.
-func (p *Plan) Decide(ctx context.Context) (Decision, error) {
+func (p *Plan) decide(ctx context.Context) (Decision, error) {
 	if len(p.parts) == 0 {
 		return p.known, nil
 	}
@@ -197,11 +207,16 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 	for _, p := range parts {
 		p.request.Known = wait > 0
 	}
-	var wg sync.WaitGroup
-	for _, p := range parts[1:] {
-		wg.Go(func() { p.answer, p.err = p.backend.Decide(ctx, p.request) })
+	ask := func(part *part) {
+		if part.err = errOld; !p.old {
+			part.answer, part.err = part.backend.Decide(ctx, part.request)
+		}
 	}
-	parts[0].answer, parts[0].err = parts[0].backend.Decide(ctx, parts[0].request)
+	var wg sync.WaitGroup
+	for _, part := range parts[1:] {
+		wg.Go(func() { ask(part) })
+	}
+	ask(parts[0])
 	wg.Wait()
 
 	d := Decision{Reason: WithinQuota, Limits: make([]Limit, len(counted))}
@@ -236,6 +251,9 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 		d.Reason = TooManyKeys
 	case d.Degraded:
 		d.Reason = Unavailable
+		if p.old {
+			d.Reason = PolicyStale
+		}
 	}
 	if d.Degraded && failed == nil {
 		e.fallBack(&d, counted, parts)

@@ -144,6 +144,7 @@ type reply struct {
 	Allowed   bool    `json:"allowed"`
 	Reason    string  `json:"reason"`
 	Policy    string  `json:"policy_id"`
+	Version   int64   `json:"policy_version"`
 	Limit     int64   `json:"limit"`
 	Remaining int64   `json:"remaining"`
 	Retry     int64   `json:"retry_after_ms"`
@@ -292,7 +293,7 @@ func (q question) proto() *pb.DecideRequest {
 }
 
 func fromProto(d *pb.DecideResponse) reply {
-	r := reply{Allowed: d.Allowed, Reason: d.Reason.String()[len("REASON_"):], Policy: d.PolicyId, Limit: d.Limit, Remaining: d.Remaining, Retry: d.RetryAfterMs, Degraded: d.Degraded}
+	r := reply{Allowed: d.Allowed, Reason: d.Reason.String()[len("REASON_"):], Policy: d.PolicyId, Version: d.PolicyVersion, Limit: d.Limit, Remaining: d.Remaining, Retry: d.RetryAfterMs, Degraded: d.Degraded}
 	for _, l := range d.Limits {
 		r.Limits = append(r.Limits, limit{l.PolicyId, l.Rule, l.Allowed, l.Limit, l.Remaining, l.RetryAfterMs, l.ResetAfterMs, l.Degraded})
 	}

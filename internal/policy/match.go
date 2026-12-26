@@ -38,6 +38,9 @@ func (c *Compiled) NewKeys() (limit int64, window time.Duration) {
 	return 500_000, time.Hour
 }
 
+// MaxAge is how old the policies may get, or 0.
+func (c *Compiled) MaxAge() time.Duration { return time.Duration(c.set.MaxAge) }
+
 // Match returns every policy that applies to a request, with the most specific
 // rule of each. The credential comes from the connection, never from the
 // request itself.
@@ -96,6 +99,9 @@ func (r rule) matches(values map[string]string, credential string) bool {
 // tag of Redis Cluster: all keys of one partition live in one slot.
 func (c *Compiled) key(p *Policy, r rule, values map[string]string) string {
 	partition := []string{"partition", c.set.Namespace}
+	if c.shadow != 0 {
+		partition = append(partition, "shadow", strconv.FormatInt(c.shadow, 10))
+	}
 	if p.Partition != "" {
 		partition = append(partition, p.Partition, values[p.Partition])
 	}
@@ -104,6 +110,26 @@ func (c *Compiled) key(p *Policy, r rule, values map[string]string) string {
 		own = append(own, name, values[name])
 	}
 	return "seki:{" + c.digest(partition) + "}:" + c.digest(own)
+}
+
+// Shadow returns the same policies with keys of their own.
+func (c *Compiled) Shadow(version int64) *Compiled {
+	own := *c
+	own.shadow = version
+	return &own
+}
+
+// Cohort gives a value its place from 0 to 9,999 in the trial of a version. The
+// place never changes, so a share that grows keeps those who are in. Without a
+// value there is no place.
+func (c *Compiled) Cohort(by, value string, version int64) (place int, ok bool) {
+	v, err := c.set.canonical(by, value)
+	if err != nil || value == "" {
+		return 0, false
+	}
+	h := c.digest([]string{"cohort", c.set.Namespace, strconv.FormatInt(version, 10), by, v})
+	n, _ := strconv.ParseUint(h[:15], 16, 64) // digits of a hash
+	return int(n % 10_000), true
 }
 
 // digest is a keyed hash of 128 bits. Without the secret, nobody who reads the

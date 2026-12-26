@@ -47,6 +47,7 @@ type Compiled struct {
 	set      Set
 	policies []compiled
 	hash     []byte
+	shadow   int64 // a version whose keys are apart, or 0
 }
 
 type compiled struct {
@@ -85,6 +86,9 @@ func Compile(s *Set, b Backend, secret []byte) (*Compiled, []Problem) {
 	}
 	if n := s.NewKeys; n != nil && (n.Limit < 1 || n.Limit > 1e9 || time.Duration(n.Window) < time.Second || time.Duration(n.Window) > 31*24*time.Hour) {
 		report("", "BAD_VALUE", "new_keys needs a limit from 1 to 1,000,000,000 and a window from 1s to 744h")
+	}
+	if s.MaxAge != 0 && time.Duration(s.MaxAge) < 10*time.Second { // nodes ask every 2 seconds
+		report("", "BAD_VALUE", "max_age is at least 10s")
 	}
 	if len(s.Policies) > MaxPolicies {
 		report("", "TOO_MANY", "at most %d policies", MaxPolicies)

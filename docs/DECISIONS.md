@@ -276,3 +276,22 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Context:** three official runs of B10 stopped, because 88, 29 and 28 of 220,000 requests got no decision. The first two showed defects (D-042, D-043). Probes beside a later run showed the rest: all cores of the virtual machine stood still at the same moments, for up to 42 ms, and the timeout for Redis is 20 ms. What on the host causes that is not known.
 **Choice:** the owner starts T6, and the runs are repeated later on a machine that does not freeze. Targets and workloads stay. T5 stays in progress.
 **Cost:** T6 is built on a node whose behaviour in an outage is tested, but not measured. One trial recovered in 12 s, and the target is 10 s, so a miss is possible.
+
+### D-045 · One table is the state and the audit log
+2026-12-26
+**Context:** every change has to be in a log that the program cannot edit, and of two people who change the same thing one has to lose.
+**Options:** tables for versions, states and audit, kept equal by transactions; one table that only grows.
+**Choice:** one table. A row is a change, and says what the namespace runs after it. The primary key is the namespace and its revision. The program may insert and select, no more.
+**Cost:** history cannot be cleaned up without the owner of the database. A row is small, and a version is stored once.
+
+### D-046 · One endpoint for all changes
+2026-12-26
+**Context:** `API.md` had an endpoint for each action, and changes named the version that they replace.
+**Choice:** `POST /v1/changes` with an `action`. A change names the *revision* that it replaces, because a canary can also be moved by two people at once, and that does not change the active version.
+**Cost:** the role depends on the body and not only on the path. A test tries every role on every action.
+
+### D-047 · Policies may get old, unless they say otherwise
+2026-12-26
+**Context:** a node that is cut off from the control plane cannot know whether its policies are still the newest.
+**Choice:** it goes on. A namespace that cannot accept this sets `max_age`, and then its failure modes decide. A restart does not make policies new: the time is kept with the snapshot.
+**Cost:** without `max_age`, a node can enforce an old limit for a long time. `seki_policy_age_seconds` shows it.

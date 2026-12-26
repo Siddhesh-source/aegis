@@ -47,21 +47,21 @@ func dial(t testing.TB, s *Service) *grpc.ClientConn {
 	return c
 }
 
-func with(t testing.TB, log *slog.Logger, engines map[string]*decision.Engine) (*Service, string) {
+func with(t testing.TB, log *slog.Logger, releases map[string]*decision.Release) (*Service, string) {
 	secret, hash := NewToken()
 	clients, err := ParseClients([]byte(`{"clients":[{"name":"c","namespaces":["shop"],"tokens":[{"sha256":"`+hash+`"}]}]}`),
 		func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(engines, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000, 1), secret
+	return New(releases, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000, 1), secret
 }
 
 // A bug answers INTERNAL, stops nothing else, and keeps what the caller sent
 // out of the log.
 func TestBug(t *testing.T) {
 	var log bytes.Buffer
-	s, token := with(t, slog.New(slog.NewJSONHandler(&log, nil)), nil) // a namespace without an engine is a bug
+	s, token := with(t, slog.New(slog.NewJSONHandler(&log, nil)), map[string]*decision.Release{"shop": {}}) // no engine is a bug
 	r := httptest.NewRequest(http.MethodPost, "/v1/decisions", strings.NewReader(`{"descriptors":{"user":"alice"}}`))
 	r.Header.Set("Authorization", "Bearer "+token)
 	w := httptest.NewRecorder()
@@ -212,7 +212,7 @@ func real(f testing.TB) (*Service, string) {
 	if len(problems) > 0 {
 		f.Fatal(problems)
 	}
-	return with(f, slog.New(slog.DiscardHandler), map[string]*decision.Engine{"shop": decision.New(c, b)})
+	return with(f, slog.New(slog.DiscardHandler), map[string]*decision.Release{"shop": {Engine: decision.New(c, b)}})
 }
 
 func FuzzREST(f *testing.F) {

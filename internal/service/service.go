@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -67,7 +68,9 @@ type Outcome struct {
 
 // Service decides for authenticated clients.
 type Service struct {
-	tenants map[string]*tenant // by namespace
+	tenants atomic.Pointer[map[string]*tenant] // by namespace
+	adding  sync.Mutex                         // of tenants
+	share   float64
 	clients atomic.Pointer[Clients]
 	tel     *Telemetry
 	timeout time.Duration
@@ -78,7 +81,7 @@ type Service struct {
 // tenant is one namespace, with its own share of the places for decisions.
 type tenant struct {
 	name    string
-	engine  *decision.Engine
+	release atomic.Pointer[decision.Release]
 	most    int64
 	running atomic.Int64
 }
@@ -93,14 +96,32 @@ func (t *tenant) called() string {
 
 // New returns a service. A decision takes at most timeout, and at most this
 // many are under way at once, of which one namespace gets a share.
-func New(engines map[string]*decision.Engine, clients *Clients, tel *Telemetry, timeout time.Duration, most int, share float64) *Service {
-	s := &Service{tenants: map[string]*tenant{}, tel: tel, timeout: timeout, most: int64(most)}
-	for name, e := range engines {
-		s.tenants[name] = &tenant{name: name, engine: e, most: max(1, int64(float64(most)*share))}
+func New(releases map[string]*decision.Release, clients *Clients, tel *Telemetry, timeout time.Duration, most int, share float64) *Service {
+	s := &Service{share: share, tel: tel, timeout: timeout, most: int64(most)}
+	s.tenants.Store(&map[string]*tenant{})
+	for name, r := range releases {
+		s.SetRelease(name, r)
 	}
 	s.clients.Store(clients)
 	tel.running(func() float64 { return float64(s.running.Load()) })
 	return s
+}
+
+// SetRelease changes what a namespace enforces, or adds a namespace. Requests
+// that were let in finish with the release they began with.
+func (s *Service) SetRelease(namespace string, r *decision.Release) {
+	s.adding.Lock()
+	defer s.adding.Unlock()
+	now := *s.tenants.Load()
+	if t := now[namespace]; t != nil {
+		t.release.Store(r)
+		return
+	}
+	t := &tenant{name: namespace, most: max(1, int64(float64(s.most)*s.share))}
+	t.release.Store(r)
+	next := maps.Clone(now) // others are reading now
+	next[namespace] = t
+	s.tenants.Store(&next)
 }
 
 // SetClients replaces the credentials. Requests that were let in go on.
@@ -234,11 +255,12 @@ func (s *Service) plan(c *Client, q Question) (*decision.Plan, *tenant, *Error) 
 			return nil, nil, &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
 		}
 		q.Namespace = c.Namespaces[0]
-	} else if !slices.Contains(c.Namespaces, q.Namespace) {
+	}
+	t := (*s.tenants.Load())[q.Namespace]
+	if t == nil || !slices.Contains(c.Namespaces, q.Namespace) { // a client can be there before the first policies
 		return nil, nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
 	}
-	t := s.tenants[q.Namespace]
-	p, err := t.engine.Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
+	p, err := t.release.Load().Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
 	return p, t, explain(context.Background(), err)
 }
 

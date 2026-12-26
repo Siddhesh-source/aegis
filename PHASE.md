@@ -197,7 +197,7 @@ Seki breaks, and its callers do not.
 
 ## T6: Control plane
 
-Status: **Planned** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/seki/issues/6)
+Status: **In progress** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/seki/issues/6)
 
 Limits change safely, and mistakes can be undone.
 
@@ -210,13 +210,13 @@ Limits change safely, and mistakes can be undone.
 
 **Acceptance criteria**
 
-- [ ] 100 changes under load: no request sees a mixed version.
-- [ ] Two people change the same version; one gets a conflict.
-- [ ] PostgreSQL is away: decisions go on, also after a node restarts.
-- [ ] A corrupt or invalid snapshot never replaces a good one.
-- [ ] Shadow refuses nothing and does not touch enforced counters.
-- [ ] A canary keeps the same callers while it grows. Its share is within one point over 100,000 keys.
-- [ ] Every role is tested against every operation. Every change is in the audit log, which the program cannot edit.
+- [x] 100 changes under load: no request sees a mixed version.
+- [x] Two people change the same version; one gets a conflict.
+- [x] PostgreSQL is away: decisions go on, also after a node restarts.
+- [x] A corrupt or invalid snapshot never replaces a good one.
+- [x] Shadow refuses nothing and does not touch enforced counters.
+- [x] A canary keeps the same callers while it grows. Its share is within one point over 100,000 keys.
+- [x] Every role is tested against every operation. Every change is in the audit log, which the program cannot edit.
 - [ ] Scenarios A07, A16 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
@@ -224,6 +224,8 @@ Limits change safely, and mistakes can be undone.
 | ID | Measure | Target | Workload |
 |---|---|---|---|
 | B13 | `policy_convergence_p99` | ≤ 5 s | 100 changes under load, last of five nodes |
+
+**Open:** B13 has no accepted result yet. It also decides A07.
 
 **Success:** A bad limit reaches 1% of callers, is noticed, and is rolled back in seconds.
 
