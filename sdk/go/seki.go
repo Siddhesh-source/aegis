@@ -51,7 +51,7 @@ type Client struct {
 	conn     *grpc.ClientConn
 	api      pb.DecisionServiceClient
 	timeout  time.Duration
-	fallback *fallback
+	fallback Fallback
 	silence  silence
 }
 
@@ -72,8 +72,7 @@ func (b bearer) RequireTransportSecurity() bool { return !b.plain }
 
 // New returns a client. It connects when it is used first.
 func New(o Options) (*Client, error) {
-	f, err := newFallback(o.Fallback)
-	if err != nil {
+	if err := o.Fallback.check(); err != nil {
 		return nil, err
 	}
 	switch {
@@ -96,7 +95,7 @@ func New(o Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("seki: %w", err)
 	}
-	return &Client{conn: conn, api: pb.NewDecisionServiceClient(conn), timeout: o.Timeout, fallback: f, silence: silence{start: time.Now()}}, nil
+	return &Client{conn: conn, api: pb.NewDecisionServiceClient(conn), timeout: o.Timeout, fallback: o.Fallback, silence: silence{start: time.Now()}}, nil
 }
 
 // Close ends the connections.
@@ -104,6 +103,9 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // Decide asks whether a request may go on, and counts it.
 func (c *Client) Decide(ctx context.Context, r Request) (Decision, error) {
+	if err := r.check(); err != nil {
+		return Decision{}, err
+	}
 	var d *pb.DecideResponse
 	err := c.call(ctx, r.ID != "", func(ctx context.Context) (err error) {
 		d, err = c.api.Decide(ctx, r.proto())
@@ -115,7 +117,15 @@ func (c *Client) Decide(ctx context.Context, r Request) (Decision, error) {
 	if misuse := final(ctx, err); misuse != nil {
 		return Decision{}, misuse
 	}
-	return c.fallback.decide(r), nil
+	return c.without(r), nil
+}
+
+// without decides if no node did.
+func (c *Client) without(r Request) Decision {
+	if r.Fallback.mode != "" {
+		return r.Fallback.decide(r)
+	}
+	return c.fallback.decide(r)
 }
 
 // call asks once, and once more if that is safe and the first try failed. Both

@@ -29,6 +29,7 @@ type driver struct {
 	out      *json.Decoder
 	url      string
 	fallback string
+	own      string // the fallback of the request
 	folder   string
 	timeout  int    // ms
 	ca       string // PEM
@@ -77,7 +78,7 @@ func (a answered) reply() reply {
 }
 
 func (d driver) ask(token, name string, q any) (a answered, err error) {
-	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, "ca": d.ca, name: q}); err != nil {
+	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, "ca": d.ca, "own": d.own, name: q}); err != nil {
 		return a, err
 	}
 	return a, d.out.Decode(&a)
@@ -141,6 +142,14 @@ func TestSDKs(t *testing.T) {
 			if err := stop(); err != nil {
 				t.Error(err)
 			}
+			d.fallback, d.own = "closed", "open"
+			if r, err := d.decide(t.Context(), tokens["checkout"], q); err != nil || !r.Allowed || !r.Degraded {
+				t.Errorf("a request with a fallback of its own: %+v %v", r, err)
+			}
+			if all, _, err := d.batch(t.Context(), tokens["checkout"], []question{q}); err != nil || len(all) != 1 || !all[0].Allowed {
+				t.Errorf("a batch with a fallback of its own: %+v %v", all, err)
+			}
+			d.own = ""
 			for d.fallback = range want {
 				for i, allowed := range want[d.fallback] {
 					start := time.Now()
@@ -182,6 +191,11 @@ func (d driver) example(t *testing.T, n *node.Node, token, user string) {
 		} else if time.Now().After(end) {
 			t.Fatal(err)
 		}
+	}
+	if r, err := http.Get("http://" + addr + "/login"); err != nil {
+		t.Fatal(err)
+	} else if r.Body.Close(); r.StatusCode != 200 && r.StatusCode != 429 { // the languages share this guest
+		t.Errorf("without a user, the example got %d", r.StatusCode)
 	}
 	for i := range 4 {
 		r, err := http.Get("http://" + addr + "/login?user=" + user)

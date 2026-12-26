@@ -8,10 +8,11 @@ import seki
 
 FALLBACKS = {"open": lambda: seki.OPEN, "closed": lambda: seki.CLOSED, "local": lambda: seki.Local(2, 3600)}
 clients = {}
+own = {name: make() for name, make in FALLBACKS.items()}
 
 
-def request(q):
-    return seki.Request(q.get("descriptors", {}), q.get("cost", 1), q.get("request_id", ""), q.get("namespace", ""))
+def request(q, asked):
+    return seki.Request(q.get("descriptors", {}), q.get("cost", 1), q.get("request_id", ""), q.get("namespace", ""), own.get(asked["own"]))
 
 
 def answer(d):
@@ -37,9 +38,9 @@ for line in sys.stdin:
         )
     try:
         if "items" in q:
-            out = {"results": [answer(d) for d in clients[name].decide_batch([request(i) for i in q["items"]])]}
+            out = {"results": [answer(d) for d in clients[name].decide_batch([request(i, q) for i in q["items"]])]}
         else:
-            out = answer(clients[name].decide(request(q["request"])))
+            out = answer(clients[name].decide(request(q["request"], q)))
     except seki.SekiError as e:
         out = answer(e)
     print(json.dumps(out), flush=True)

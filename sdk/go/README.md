@@ -13,7 +13,7 @@ d, err := client.Decide(ctx, seki.Request{Descriptors: map[string]string{"tenant
 ```
 
 - **One client for the program.** Goroutines can share it. It uses gRPC, and all addresses of a DNS name in turn.
-- **The fallback decides while no node answers:** `Open()`, `Closed()`, or `Local(...)`, a limit of this client alone. Such a decision is `Degraded`.
+- **The fallback decides while no node answers:** `Open()`, `Closed()`, or `Local(...)`, a limit of this client alone. Such a decision is `Degraded`. A `Request` can bring its own `Fallback`. Make a `Local` once, because it counts.
 - **Set `ID` if a repetition must not count twice.** Only then does the client ask again, once, within the same `Timeout`.
 - **An error is a misuse,** such as a wrong token, or means that `ctx` was cancelled.
 - **Client certificate:** `TLS` takes a `tls.Config`.

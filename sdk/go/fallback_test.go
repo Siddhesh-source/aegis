@@ -7,16 +7,15 @@ import (
 )
 
 func TestLocalIsBounded(t *testing.T) {
-	f, err := newFallback(Local(1, time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := Local(1, time.Hour)
 	for i := range most + 10 {
 		if d := f.decide(Request{Descriptors: map[string]string{"user": fmt.Sprint(i)}}); d.Allowed != (i < most) {
 			t.Fatalf("caller %d: %+v", i, d)
 		}
 	}
-	if _, err := newFallback(Fallback{}); err == nil {
-		t.Error("nothing was chosen, and that is accepted")
+	for name, f := range map[string]Fallback{"nothing": {}, "a limit of 0": Local(0, time.Hour)} {
+		if f.check() == nil {
+			t.Errorf("%s was chosen, and that is accepted", name)
+		}
 	}
 }
