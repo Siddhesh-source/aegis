@@ -45,10 +45,11 @@ func main() {
 
 func run(ctx context.Context) error {
 	var o options
-	flag.StringVar(&o.redis, "redis", "127.0.0.1:6390", "the Redis to use")
+	flag.StringVar(&o.redis, "redis", "127.0.0.1:6390", "the Redis to use; it is emptied")
 	flag.StringVar(&o.container, "container", "seki-bench", "its Docker container, which is paused")
 	flag.IntVar(&o.runs, "runs", 3, "runs of each benchmark")
 	flag.DurationVar(&o.step, "step", 10*time.Second, "length of each part of a run")
+	many := flag.Int("strangers", 5_000_000, "new keys of one namespace")
 	machine := flag.String("machine", "", "CPU, cores, memory, system")
 	topology := flag.String("topology", "", "what runs where")
 	flag.Parse()
@@ -72,7 +73,10 @@ func run(ctx context.Context) error {
 	if err := outages(ctx, o, save); err != nil {
 		return err
 	}
-	return floods(ctx, o, save)
+	if err := floods(ctx, o, save); err != nil {
+		return err
+	}
+	return meet(ctx, o, *many, commit)
 }
 
 type saver func(target string, offered float64, runs []float64, raw any) error
