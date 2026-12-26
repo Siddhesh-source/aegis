@@ -220,4 +220,6 @@ var guards = []guard{
 		"DELETE FROM seki.state s WHERE s.key = ANY (keys) AND s.dies <= now;", "PERFORM seki.forget_1(keys, now);", "TestNewKeys", ""},
 	{"new keys are taken from the budget", decisionFile,
 		"e.fresh.Spend(d.Created)", "_ = d.Created", "TestBudgetOfNewKeys", nodeTests},
+	{"a backend is checked before it is used", gateFile,
+		"g.held || g.testing", "g.testing", "TestStartWithoutRedis", nodeTests},
 }

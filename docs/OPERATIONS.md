@@ -121,4 +121,6 @@ One node at a time. A new version reads the state and the policies of the versio
 
 **Size.** Give a node a CPU limit, for example 4 cores. Go follows it by itself. A node that may use every thread of a large machine spends much of its time on waking them, and its slowest answers get slower ([D-033](DECISIONS.md)).
 
+**Starting without a backend.** A node starts and is ready while Redis or PostgreSQL is away, and failure modes decide. It asks about once a second and uses the backend after its check. A backend that answers but is set up wrongly, for example with eviction or a wrong password, keeps the node from starting. If that shows only later, the node logs it and does not use the backend.
+
 **Stopping.** After SIGTERM a node says that it is not ready, waits for `drain`, finishes what it accepted for at most 10 seconds, and exits. Give it `drain` plus 15 seconds.
