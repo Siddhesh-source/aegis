@@ -191,7 +191,7 @@ Seki breaks, and its callers do not.
 | B11 | `overload_goodput` | ≥ 0.9 ratio | Decisions within deadline at 10 times the rated load, against rated load |
 | B12 | `recovery_seconds` | ≤ 10 s | Redis returns; time until no decision is degraded |
 
-**Open:** B10 to B12 and the run with 5,000,000 new keys have no accepted result. Three official runs stopped, because the machine froze under them ([D-044](docs/DECISIONS.md)). T5 is not Done before they pass.
+**Open:** B10 to B12 and the run with 5,000,000 new keys have no accepted result. Three official runs stopped, because the machine froze under them ([D-044](docs/DECISIONS.md)). T5 is not Done before they pass. [#51](https://github.com/Siddhesh-source/seki/issues/51) keeps the list.
 
 **Success:** The owner can stop any single part during load and predict from the documents what callers see.
 
@@ -231,7 +231,7 @@ Limits change safely, and mistakes can be undone.
 
 ## T7: SDKs, middleware and Envoy
 
-Status: **Planned** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/seki/issues/7)
+Status: **In progress** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/seki/issues/7)
 
 Four languages and a gateway, one behaviour.
 

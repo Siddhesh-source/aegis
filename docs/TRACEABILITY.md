@@ -53,16 +53,16 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-ADV-7 | Priorities and fair shares | 8.7 | T9 | Planned | |
 | R-API-1 | REST with OpenAPI | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [OpenAPI](../api/openapi.yaml) |
 | R-API-2 | gRPC with versioned protobuf | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [protobuf](../api/proto/seki/v1/decision.proto) |
-| R-API-3 | Envoy rate limit service | 9 | T7 | Planned | |
-| R-API-4 | Go middleware for HTTP and gRPC | 9 | T7 | Planned | |
-| R-SDK-1 | Go SDK | 9 | T7 | Planned | |
-| R-SDK-2 | Java SDK | 9 | T7 | Planned | |
-| R-SDK-3 | Python SDK | 9 | T7 | Planned | |
-| R-SDK-4 | TypeScript SDK | 9 | T7 | Planned | |
+| R-API-3 | Envoy rate limit service | 9 | T7 | Proven | [Fields](../internal/node/envoy_test.go), [a real Envoy](../internal/node/realenvoy_test.go) |
+| R-API-4 | Go middleware for HTTP and gRPC | 9 | T7 | Proven | [Middleware](../sdk/go/limit/limit_test.go) |
+| R-SDK-1 | Go SDK | 9 | T7 | Proven | [SDK](../sdk/go/seki_test.go), [Installed, contract, loss, repetitions](../internal/node/sdks_test.go) |
+| R-SDK-2 | Java SDK | 9 | T7 | Proven | [Installed, contract, loss, repetitions](../internal/node/sdks_test.go) |
+| R-SDK-3 | Python SDK | 9 | T7 | Proven | [Installed, contract, loss, repetitions](../internal/node/sdks_test.go) |
+| R-SDK-4 | TypeScript SDK | 9 | T7 | Proven | [Installed, contract, loss, repetitions](../internal/node/sdks_test.go) |
 | R-SEC-1 | TLS, mTLS, client credentials and their rotation | 10 | T4 | Proven | `TestWhoGetsIn` and `TestRotationUnderLoad` in [this test](../internal/node/node_test.go) |
 | R-SEC-2 | Separation of tenants on every operation | 10 | T4 | Proven | `TestNamespacesAreSeparate` in [this test](../internal/node/node_test.go) |
 | R-SEC-3 | Bounded input | 10 | T4 | Proven | [Bad input](../internal/node/contract_test.go), [fuzzing](../internal/service/service_test.go) |
-| R-SEC-4 | Trusted proxies | 10 | T7 | Planned | |
+| R-SEC-4 | Trusted proxies | 10 | T7 | Proven | [Forged addresses](../sdk/go/limit/limit_test.go) |
 | R-SEC-5 | Scans, SBOM, signatures, way to report a weakness | 10, 14 | T10 | Planned | |
 | R-OBS-1 | Metrics, traces, JSON logs, health checks | 12 | T4 | Proven | `TestNothingLeaks` and `TestHealth` in [this test](../internal/node/node_test.go) |
 | R-OBS-2 | Dashboards, service targets, tested alarms | 12 | T10 | Planned | |
@@ -98,5 +98,5 @@ Described in [`PROOF.md`](PROOF.md) §2.
 | A15 | Scenario A15 | 13 | T9 | Planned | |
 | A16 | Scenario A16 | 13 | T6 | Proven | [From shadow to rollback](../internal/node/policies_test.go), [stable share](../internal/decision/release_test.go) |
 | A17 | Scenario A17 | 13 | T10 | Planned | |
-| A18 | Scenario A18 | 13 | T7 | Planned | |
+| A18 | Scenario A18 | 13 | T7 | Proven | [Installed, contract, loss, repetitions](../internal/node/sdks_test.go), [a real Envoy](../internal/node/realenvoy_test.go) |
 | A19 | Scenario A19 | 13 | T10 | Planned | |

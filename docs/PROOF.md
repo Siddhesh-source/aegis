@@ -11,7 +11,7 @@ How claims are tested and measured. Accepted results are in [`bench/results`](..
 | Fuzz | Requests, descriptors, policies, and state transitions |
 | Race | `go test -race ./...` on every pull request |
 | Integration | Real Redis, Redis Cluster and PostgreSQL in containers. Never a stand-in |
-| Contract | One set of cases for REST, gRPC, Envoy and all SDKs |
+| Contract | One set of cases for REST, gRPC and all SDKs. The protocol of Envoy has its own, and a real Envoy |
 | Chaos | Kill, freeze, slow, cut off, shift the clock |
 | Guard | Remove a safety rule; a named test must fail |
 

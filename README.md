@@ -5,7 +5,7 @@
 
 **A distributed rate limiter in Go, Redis and PostgreSQL that says exactly how far it can be trusted.**
 
-> **Status: early.** Several limits are decided in one step on [Redis](docs/ALGORITHMS.md), or on PostgreSQL where [nothing acknowledged may be lost](docs/CONSISTENCY.md). A node answers over REST and gRPC. When its store is away, each policy's [failure mode](docs/CONSISTENCY.md#5-failures) decides. [Progress](PHASE.md)
+> **Status: early.** Several limits are decided in one step on [Redis](docs/ALGORITHMS.md), or on PostgreSQL where [nothing acknowledged may be lost](docs/CONSISTENCY.md). A node answers over REST, gRPC and the protocol of Envoy, and there are [SDKs](sdk) for four languages. When its store is away, each policy's [failure mode](docs/CONSISTENCY.md#5-failures) decides. [Progress](PHASE.md)
 
 A limit kept in the memory of each server grows with every server you add. Seki keeps one count for all of them, and has an answer for the day that count is out of reach.
 
@@ -45,6 +45,7 @@ One node answered [11,000 decisions a second](bench/results/B06.json) for ten mi
 
 | Read | To learn |
 |---|---|
+| [Guide](docs/GUIDE.md) | How to protect an endpoint in 15 minutes, in Go, Python, TypeScript or Java |
 | [Specification](docs/DISTRIBUTED_RATE_LIMITER_V1.md) · [Scope](docs/SCOPE.md) | What v1 must be |
 | [Design](docs/DESIGN.md) | How the parts fit, scale and change |
 | [Algorithms](docs/ALGORITHMS.md) | What each one promises and costs |
