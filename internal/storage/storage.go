@@ -25,6 +25,10 @@ type Backend interface {
 	// OnePartition is true if one request can only use keys of one partition.
 	OnePartition() bool
 
+	// Check asks the server whether it is there and set up safely. A node calls
+	// it before it trusts the backend.
+	Check(ctx context.Context) error
+
 	Close() error
 }
 

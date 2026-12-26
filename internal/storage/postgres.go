@@ -46,8 +46,20 @@ func InstallPostgres(ctx context.Context, dsn string) error {
 
 const unconfirmed = "seki: commit was not confirmed"
 
-// OpenPostgres connects and checks that commits wait for a standby.
+// OpenPostgres returns a PostgreSQL that has passed its check.
 func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
+	p, err := NewPostgres(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Check(ctx); err != nil {
+		return nil, errors.Join(err, p.Close())
+	}
+	return p, nil
+}
+
+// NewPostgres connects when it is used first.
+func NewPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 	if o.Pool < 1 || o.Timeout <= 0 {
 		return nil, errors.New("postgres needs a pool size and a timeout")
 	}
@@ -80,12 +92,13 @@ func OpenPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Postgres{pool}
-	if _, err := pool.Exec(ctx, "SELECT seki.strict_1()"); err != nil {
-		p.Close()
-		return nil, strict(err)
-	}
-	return p, nil
+	return &Postgres{pool}, nil
+}
+
+// Check implements Backend. Commits have to wait for a standby.
+func (p *Postgres) Check(ctx context.Context) error {
+	_, err := p.pool.Exec(ctx, "SELECT seki.strict_1()")
+	return strict(err)
 }
 
 func strict(err error) error {

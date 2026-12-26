@@ -36,9 +36,20 @@ type Redis struct {
 	cluster bool
 }
 
-// OpenRedis connects and checks that Redis never evicts state: that would hand
-// out fresh limits.
+// OpenRedis returns a Redis that has passed its check.
 func OpenRedis(ctx context.Context, o RedisOptions) (*Redis, error) {
+	r, err := NewRedis(o)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Check(ctx); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
+}
+
+// NewRedis connects when it is used first.
+func NewRedis(o RedisOptions) (*Redis, error) {
 	if len(o.Addrs) == 0 || o.Pool < 1 || o.Timeout <= 0 {
 		return nil, errors.New("redis needs an address, a pool size and a timeout")
 	}
@@ -52,14 +63,12 @@ func OpenRedis(ctx context.Context, o RedisOptions) (*Redis, error) {
 		ContextTimeoutEnabled: true,
 		MaxRetries:            -1, // see algorithm.Scripts.Decide
 	}
-	r := &Redis{client: redis.NewUniversalClient(all), scripts: algorithm.NewScripts(""), cluster: o.Cluster}
-	if err := r.check(ctx); err != nil {
-		return nil, errors.Join(err, r.Close())
-	}
-	return r, nil
+	return &Redis{client: redis.NewUniversalClient(all), scripts: algorithm.NewScripts(""), cluster: o.Cluster}, nil
 }
 
-func (r *Redis) check(ctx context.Context) error {
+// Check implements Backend. Redis must never evict state: that would hand out
+// fresh limits.
+func (r *Redis) Check(ctx context.Context) error {
 	one := func(ctx context.Context, c *redis.Client) error {
 		info, err := c.Info(ctx, "memory").Result()
 		if err != nil {
