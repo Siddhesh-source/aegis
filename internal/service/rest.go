@@ -135,7 +135,7 @@ func (s *Service) REST() http.Handler {
 		answer(w, http.StatusOK, "application/json", map[string]any{"results": results})
 		return nil
 	}))
-	return mux
+	return s.shed(mux)
 }
 
 // rest does what every call needs: a name, a client, and an answer even if

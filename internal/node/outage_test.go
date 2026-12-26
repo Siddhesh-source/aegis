@@ -10,6 +10,35 @@ import (
 	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
+// A node starts while Redis is away, decides by failure mode, and uses Redis as
+// soon as it is there. A Redis that may forget limits is never used.
+func TestStartWithoutRedis(t *testing.T) {
+	b := testenv.Redis(t)
+	b.Cut(t)
+	s := prepare(t, b.Addr)
+	token := s.one()
+	n := s.running()
+	over := overREST(t, n, nil)
+	q := question{Descriptors: map[string]string{"tenant": "large"}}
+	if d, err := over.decide(t.Context(), token, q); err != nil || !d.Degraded || d.Allowed {
+		t.Errorf("without Redis: got %+v %v", d, err)
+	}
+	if status, _ := get(t, "http://"+n.Admin+"/readyz"); status != 204 {
+		t.Errorf("not ready: %d", status)
+	}
+	b.Config(t, "maxmemory-policy", "allkeys-lru")
+	b.Join(t)
+	time.Sleep(3 * time.Second) // two checks
+	if d, err := over.decide(t.Context(), token, q); err != nil || !d.Degraded {
+		t.Errorf("a Redis that evicts is used: %+v %v", d, err)
+	}
+	b.Config(t, "maxmemory-policy", "noeviction")
+	until(t, "Redis is used", func() bool {
+		d, err := over.decide(t.Context(), token, q)
+		return err == nil && !d.Degraded && d.Allowed
+	})
+}
+
 // Scenario A05: Redis is gone, frozen, slow or cut off while requests come in.
 // Every answer comes in time and follows the failure mode of its policy.
 func TestOutageUnderLoad(t *testing.T) {
@@ -31,6 +60,7 @@ func TestOutageUnderLoad(t *testing.T) {
 		"cut off": {func() { b.Cut(t) }, func() { b.Join(t) }},
 		"frozen":  {func() { b.Freeze(t) }, func() { b.Thaw(t) }},
 		"slow":    {func() { b.Slow(t, time.Second) }, func() { b.Slow(t, 0) }},
+		"killed":  {func() { b.Kill(t) }, func() { b.Start(t) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.start()

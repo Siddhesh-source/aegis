@@ -285,6 +285,7 @@ func (s *step) compare() (got string, same bool) {
 		return fmt.Sprint(s.reply), (s.reply[0] == 1) == s.effect
 	}
 	a, err := s.request.Parse(s.reply)
+	a.Created = 0 // the replay has its own expiry; TestNewKeys looks at this
 	return fmt.Sprintf("%+v %v", a, err), errors.Is(err, s.err) && reflect.DeepEqual(a, s.want)
 }
 

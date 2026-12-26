@@ -41,7 +41,7 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
 | `seki_adaptive_limit`, `seki_region_budget` | policy, region |
 
-The rows up to `seki_backend_waiting` exist. The others come with their tickets.
+The rows up to `seki_new_keys_total` exist. The others come with their tickets.
 
 **Never a label:** user, address, key, request ID. The hottest keys are available as hashes from a protected call, in a list of fixed size.
 
@@ -81,13 +81,13 @@ One node at a time. A new version reads the state and the policies of the versio
 {
   "listen": {"rest": ":8080", "grpc": ":8081", "admin": "127.0.0.1:9090"},
   "tls": {"certificate": "tls.crt", "key": "tls.key", "client_ca": "clients.crt", "require_client_cert": false},
-  "redis": {"addresses": ["redis:6379"], "username": "seki", "password_file": "redis-password", "ca": "redis.crt", "pool": 64, "timeout": "25ms"},
+  "redis": {"addresses": ["redis:6379"], "username": "seki", "password_file": "redis-password", "ca": "redis.crt", "pool": 64, "timeout": "20ms"},
   "postgres": {"dsn_file": "postgres-dsn", "pool": 32, "timeout": "250ms"},
   "key_secret_file": "key",
   "policies": ["shop.json", "vault.json"],
   "clients": "clients.json",
   "timeout": "1s",
-  "max_in_flight": 4096,
+  "max_in_flight": 256,
   "drain": "5s",
   "traces": {"endpoint": "collector:4317", "share": 0.01, "slow": "20ms"}
 }
@@ -102,6 +102,8 @@ One node at a time. A new version reads the state and the policies of the versio
 | `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
 | `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start; T6 changes them while running |
+| `max_in_flight` | More are refused as `OVERLOADED`, before any work. The default is 64 for each core. A larger number does not decide more. It lets callers wait longer, until a busy node takes its own delay for that of its backend. A batch counts with the items it works on at once, at most 16 |
+| `namespace_share` | The part of `max_in_flight` that one namespace can use. 1 if there is only one, else 0.5 |
 | `drain` | How long a node says "not ready" before it closes. Longer than the load balancer needs to notice |
 | `traces` | All errors, all slow decisions, all whose caller keeps its trace, and a share of the rest |
 
@@ -120,5 +122,7 @@ One node at a time. A new version reads the state and the policies of the versio
 **Rotation needs no restart.** A node reads the clients and the certificates again every second. A file that is wrong is reported and not used. To replace a credential: add the new one, move the client over, remove the old one. Replace files in one step (write, then rename), as Kubernetes does.
 
 **Size.** Give a node a CPU limit, for example 4 cores. Go follows it by itself. A node that may use every thread of a large machine spends much of its time on waking them, and its slowest answers get slower ([D-033](DECISIONS.md)).
+
+**Starting without a backend.** A node starts and is ready while Redis or PostgreSQL is away, and failure modes decide. It asks about once a second and uses the backend after its check. A backend that answers but is set up wrongly, for example with eviction or a wrong password, keeps the node from starting. If that shows only later, the node logs it and does not use the backend.
 
 **Stopping.** After SIGTERM a node says that it is not ready, waits for `drain`, finishes what it accepted for at most 10 seconds, and exits. Give it `drain` plus 15 seconds.

@@ -36,9 +36,20 @@ type Redis struct {
 	cluster bool
 }
 
-// OpenRedis connects and checks that Redis never evicts state: that would hand
-// out fresh limits.
+// OpenRedis returns a Redis that has passed its check.
 func OpenRedis(ctx context.Context, o RedisOptions) (*Redis, error) {
+	r, err := NewRedis(o)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Check(ctx); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
+}
+
+// NewRedis connects when it is used first.
+func NewRedis(o RedisOptions) (*Redis, error) {
 	if len(o.Addrs) == 0 || o.Pool < 1 || o.Timeout <= 0 {
 		return nil, errors.New("redis needs an address, a pool size and a timeout")
 	}
@@ -52,14 +63,15 @@ func OpenRedis(ctx context.Context, o RedisOptions) (*Redis, error) {
 		ContextTimeoutEnabled: true,
 		MaxRetries:            -1, // see algorithm.Scripts.Decide
 	}
-	r := &Redis{client: redis.NewUniversalClient(all), scripts: algorithm.NewScripts(""), cluster: o.Cluster}
-	if err := r.check(ctx); err != nil {
-		return nil, errors.Join(err, r.Close())
-	}
-	return r, nil
+	return &Redis{client: redis.NewUniversalClient(all), scripts: algorithm.NewScripts(""), cluster: o.Cluster}, nil
 }
 
-func (r *Redis) check(ctx context.Context) error {
+// Check implements Backend. Redis must never evict state: that would hand out
+// fresh limits.
+//
+// It also opens all connections, one after the other. A first burst of
+// requests that has to open them would take its own delay for that of Redis.
+func (r *Redis) Check(ctx context.Context) error {
 	one := func(ctx context.Context, c *redis.Client) error {
 		info, err := c.Info(ctx, "memory").Result()
 		if err != nil {
@@ -70,7 +82,7 @@ func (r *Redis) check(ctx context.Context) error {
 				if v != "noeviction" {
 					return fmt.Errorf("%w: maxmemory-policy is %s, so Redis may forget limits; set it to noeviction", ErrUnsafe, v)
 				}
-				return nil
+				return connect(ctx, c)
 			}
 		}
 		return fmt.Errorf("%w: Redis does not tell its maxmemory-policy", ErrUnsafe)
@@ -93,6 +105,18 @@ func (r *Redis) check(ctx context.Context) error {
 		return one(ctx, c)
 	}
 	return fmt.Errorf("redis: unexpected client %T", r.client)
+}
+
+// connect fills the pool of a client.
+func connect(ctx context.Context, c *redis.Client) error {
+	for range c.Options().PoolSize {
+		conn := c.Conn()
+		defer conn.Close() // back to the pool, but only when all are open
+		if err := conn.Ping(ctx).Err(); err != nil {
+			return fmt.Errorf("redis: open all connections: %w", err)
+		}
+	}
+	return nil
 }
 
 // Decide implements Backend.

@@ -50,6 +50,7 @@ type Gate struct {
 	last    time.Time // the latest answer
 	row     int       // failures since then
 	away    bool      //
+	held    bool      // until Release: not even a test
 	testing bool      // one call finds out whether the backend is back
 	pause   time.Duration
 	until   time.Time // no test before
@@ -67,6 +68,21 @@ func (g *Gate) Away() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.away
+}
+
+// Hold takes the backend to be away until Release. It is for one that nobody
+// has checked yet. Call it before the first request.
+func (g *Gate) Hold() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.away, g.held = true, true
+}
+
+// Release lets the next request test the backend.
+func (g *Gate) Release() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.held = false
 }
 
 // Waiting is the number of calls that have no place yet.
@@ -127,7 +143,7 @@ func (g *Gate) call(ctx context.Context, namespace string, f func(context.Contex
 	defer cancel()
 	err = f(limited)
 	switch {
-	case err == nil, errors.Is(err, algorithm.ErrInvalid), errors.Is(err, algorithm.ErrConflict):
+	case err == nil, errors.Is(err, algorithm.ErrInvalid), errors.Is(err, algorithm.ErrConflict), errors.Is(err, algorithm.ErrNewKeys):
 		how = answered
 		return err
 	case ctx.Err() != nil:
@@ -143,7 +159,7 @@ func (g *Gate) enter(ctx context.Context, namespace string) (test bool, err erro
 	g.mu.Lock()
 	if g.away {
 		defer g.mu.Unlock()
-		if g.testing || time.Now().Before(g.until) {
+		if g.held || g.testing || time.Now().Before(g.until) {
 			return false, ErrAway
 		}
 		g.testing = true

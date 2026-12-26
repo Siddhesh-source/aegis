@@ -164,6 +164,36 @@ func TestRegressionsBlock(t *testing.T) {
 	}
 }
 
+func TestCommitSize(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	git("init", "-q")
+	lines := func(n int) string { return strings.Repeat("a line\n", n) }
+	for _, c := range []struct {
+		files map[string]string
+		large bool
+	}{
+		{map[string]string{"a.go": lines(120), "b.go": lines(80)}, false},
+		{map[string]string{"c.go": lines(120), "d.go": lines(81)}, true},
+		{map[string]string{"e.pb.go": lines(900), "go.sum": lines(900), "bench/results/B01.json": lines(900)}, false},
+	} {
+		for name, text := range c.files {
+			write(t, root, name, text)
+		}
+		git("add", ".")
+		git("commit", "-q", "-m", "change")
+		if p, err := checkSize(root, "HEAD"); err != nil || (p != "") != c.large {
+			t.Errorf("got %q %v, want a problem: %v", p, err, c.large)
+		}
+	}
+}
+
 func write(t *testing.T, root, name, text string) {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(name))

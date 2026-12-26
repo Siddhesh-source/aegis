@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -93,7 +94,7 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			return err
 		}
 		if svc == nil {
-			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight)
+			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
 		} else {
 			svc.SetClients(all)
 		}
@@ -140,22 +141,26 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 				return nil, err
 			}
 		}
-		r, err := storage.OpenRedis(ctx, o)
+		r, err := storage.NewRedis(o)
 		if err != nil {
 			return nil, err
 		}
-		n.add("redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout))
+		if err := n.add(work, "redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout)); err != nil {
+			return nil, err
+		}
 	}
 	if c.Postgres != nil {
 		dsn, err := c.DSN()
 		if err != nil {
 			return nil, err
 		}
-		p, err := storage.OpenPostgres(ctx, storage.PostgresOptions{DSN: dsn, Pool: c.Postgres.Pool, Timeout: timeout})
+		p, err := storage.NewPostgres(work, storage.PostgresOptions{DSN: dsn, Pool: c.Postgres.Pool, Timeout: timeout})
 		if err != nil {
 			return nil, err
 		}
-		n.add("postgres", p, c.Postgres.Pool, time.Duration(c.Postgres.Timeout))
+		if err := n.add(work, "postgres", p, c.Postgres.Pool, time.Duration(c.Postgres.Timeout)); err != nil {
+			return nil, err
+		}
 		go n.clean(work, p)
 	}
 	key, err := secret(c.KeySecretFile)
@@ -190,7 +195,11 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 
 // add puts a gate before a backend. It has as many places as the pool has
 // connections, so nobody waits in the pool, where turns are not taken.
-func (n *Node) add(name string, b storage.Backend, pool int, timeout time.Duration) {
+//
+// A backend that is away does not keep the node from starting: failure modes
+// decide until it is there and has passed its check. One that is set up wrongly
+// does.
+func (n *Node) add(work context.Context, name string, b storage.Backend, pool int, timeout time.Duration) error {
 	g := resilience.NewGate(resilience.Options{Timeout: timeout, Places: pool, Failures: 20,
 		Pause: time.Second, MaxPause: 4 * time.Second, Changed: func(away bool) {
 			if away {
@@ -201,6 +210,32 @@ func (n *Node) add(name string, b storage.Backend, pool int, timeout time.Durati
 		}})
 	n.tel.Gate(name, g)
 	n.backends, n.gates = append(n.backends, n.tel.Observe(name, b)), append(n.gates, g)
+
+	check := func() error {
+		ctx, cancel := context.WithTimeout(work, 5*time.Second)
+		defer cancel()
+		return b.Check(ctx)
+	}
+	err := check()
+	if err == nil || storage.Misconfigured(err) {
+		return err
+	}
+	g.Hold()
+	n.log.Error("starting without a backend, failure modes decide", "backend", name, "error", err)
+	go func() {
+		for err != nil {
+			select {
+			case <-work.Done():
+				return
+			case <-time.After(time.Second/2 + rand.N(time.Second)): // not all nodes at once
+			}
+			if err = check(); err != nil && work.Err() == nil {
+				n.log.Error("backend is not usable yet", "backend", name, "error", err)
+			}
+		}
+		g.Release()
+	}()
+	return nil
 }
 
 // clean removes old rows from PostgreSQL, a few at a time.
@@ -251,7 +286,7 @@ func (n *Node) listen(ctx context.Context, c *Config, svc *service.Service, id *
 
 	n.rest = server(svc.REST(), time.Duration(c.Timeout))
 	o := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(1000), grpc.MaxHeaderListSize(16 << 10),
+		grpc.InTapHandle(svc.Tap), grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(256), grpc.MaxHeaderListSize(16 << 10),
 		grpc.ConnectionTimeout(5 * time.Second),
 		// Now and then a client connects anew, so that new nodes get their share.
 		grpc.KeepaliveParams(keepalive.ServerParameters{MaxConnectionIdle: 5 * time.Minute, MaxConnectionAge: 10 * time.Minute,

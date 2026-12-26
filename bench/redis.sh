@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts one Redis for B06 and a cluster of three primaries for B09, or removes
 # them. They listen on this machine only. The bus of the cluster has no TLS:
-# never do that in a deployment.
+# never do that in a deployment. cmd/overload uses the one of B06, for B10 to B12.
 #
 #   bench/redis.sh up      prints the options of cmd/nodes
 #   bench/redis.sh down

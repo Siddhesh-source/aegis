@@ -43,7 +43,7 @@ The top level describes the limit that decides: when refused, the one with the l
 | `WITHIN_QUOTA` | Yes | Counted |
 | `EXEMPT`, `NO_POLICY` | Yes | Nothing counted |
 | `QUOTA_EXCEEDED` | No | The caller used it up |
-| `CARDINALITY_LIMIT` (T5) | No | Too many new keys in this namespace |
+| `CARDINALITY_LIMIT` | No | This caller is new, and the namespace has started too many limits. Known callers go on. Nothing counted |
 | `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true. The request may have counted |
 | `POLICY_STALE` (T6) | By failure mode | `degraded` is true |
 
@@ -64,13 +64,13 @@ An error means that there is **no decision**. A backend that is away is no error
 
 REST errors are `application/problem+json` with `code` and `correlation_id`. gRPC errors carry a `google.rpc.ErrorInfo` with the code as `reason` and the domain `seki`. A gRPC message above 1 MiB is refused by gRPC itself, without that.
 
-Every answer has a correlation ID, in the header `X-Correlation-Id`. It is the trace ID if the request had a `traceparent`.
+Every answer has a correlation ID, in the header `X-Correlation-Id`, except when a full node refuses before it reads the request. It is the trace ID if the request had a `traceparent`.
 
 **Credentials:** `Authorization: Bearer <token>`, or a client certificate. If a token is sent, it has to be right.
 
 ## 2. Batch
 
-`POST /v1/decisions:batch`, up to 100 items. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the time of the batch is over, unfinished items get `DEADLINE_EXCEEDED`. An invalid item gets its own error. A request ID that appears twice counts once.
+`POST /v1/decisions:batch`, up to 100 items, of which 16 are decided at a time. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the time of the batch is over, unfinished items get `DEADLINE_EXCEEDED`. An invalid item gets its own error. A request ID that appears twice counts once.
 
 For several limits that must hold *together*, use one decision with several policies, not a batch.
 
@@ -97,6 +97,8 @@ For several limits that must hold *together*, use one decision with several poli
 ```
 
 Unknown fields are errors, so a misspelt limit is not ignored.
+
+**New keys.** Beside `policies`, a namespace has a budget: `"new_keys": {"limit": 500000, "window": "1h"}`, which is also the default. Each node lets it start so many limits. It bounds the memory that made-up callers can fill.
 
 | Call | Role |
 |---|---|

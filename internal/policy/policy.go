@@ -20,7 +20,15 @@ type Set struct {
 	Namespace   string                `json:"namespace"`
 	Descriptors map[string]Descriptor `json:"descriptors,omitempty"` // only those that are not plain text
 	NoPolicy    string                `json:"no_policy,omitempty"`   // "allow" (default) or "refuse"
+	NewKeys     *NewKeys              `json:"new_keys,omitempty"`    // default: 500,000 in an hour
 	Policies    []Policy              `json:"policies"`
+}
+
+// NewKeys bounds the memory that a namespace can fill: each node lets it start
+// so many limits in a window. Callers whose limits have state are not affected.
+type NewKeys struct {
+	Limit  int64    `json:"limit"`
+	Window Duration `json:"window"`
 }
 
 // Descriptor says how the values of one descriptor are written.

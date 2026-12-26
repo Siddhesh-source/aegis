@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Siddhesh-source/seki/internal/algorithm"
 )
@@ -28,6 +29,14 @@ type Applied struct {
 
 // NoPolicyAllows reports what happens to a request that no policy matches.
 func (c *Compiled) NoPolicyAllows() bool { return c.set.NoPolicy != "refuse" }
+
+// NewKeys is how many limits may start in a window through one node.
+func (c *Compiled) NewKeys() (limit int64, window time.Duration) {
+	if n := c.set.NewKeys; n != nil {
+		return n.Limit, time.Duration(n.Window)
+	}
+	return 500_000, time.Hour
+}
 
 // Match returns every policy that applies to a request, with the most specific
 // rule of each. The credential comes from the connection, never from the

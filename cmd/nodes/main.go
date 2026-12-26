@@ -12,32 +12,24 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"math/rand/v2"
-	"net"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/redis/go-redis/v9"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
 
 	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/bound"
 	"github.com/Siddhesh-source/seki/internal/evidence"
 	"github.com/Siddhesh-source/seki/internal/load"
-	"github.com/Siddhesh-source/seki/internal/service"
+	"github.com/Siddhesh-source/seki/internal/rig"
 )
 
 // The limit of each key, and the traffic of bench/targets.json.
@@ -79,15 +71,13 @@ func run(ctx context.Context) error {
 			return err
 		}
 	}
-	folder, err := os.MkdirTemp("", "nodes")
+	nodes, err := rig.New(ctx, map[string]string{"bench": fmt.Sprintf(`{"namespace":"bench","policies":[{"id":"user","match":{"user":"*"},"partition":"user",
+		"algorithm":{"type":"gcra","limit":%d,"window":"1m","burst":%d},"profile":"standard","accounting":"atomic","on_failure":{"mode":"closed"}}]}`, perMinute, burst)})
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(folder)
-	r := &rig{folder: folder, picks: zipf()}
-	if err := r.prepare(ctx); err != nil {
-		return err
-	}
+	defer nodes.Close()
+	r := &runner{Rig: nodes, picks: zipf(), round: int(time.Now().Unix())}
 
 	var throughput, p99, over, scaling []float64
 	var one, both []load.Report
@@ -101,7 +91,7 @@ func run(ctx context.Context) error {
 		}
 		return l, err
 	}
-	r.redis = strings.Split(*single, ",")
+	r.Redis = strings.Split(*single, ",")
 	err = r.with(ctx, 1, *size, func(send sender) error {
 		if _, err := load.Run(ctx, plan(*rate, 10*time.Second), nil, send); err != nil { // warm
 			return err
@@ -119,7 +109,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.redis, r.cluster = strings.Split(*cluster, ","), true
+	r.Redis, r.Cluster = strings.Split(*cluster, ","), true
 	var busiest []float64
 	for range 3 {
 		var achieved [2]float64
@@ -177,16 +167,13 @@ func saturating(nodes int, length time.Duration) load.Plan {
 
 type sender = func(context.Context, int) (load.Answer, error)
 
-type rig struct {
-	folder, token string
-	redis         []string
-	cluster       bool
-	picks         []uint32
-	round         int // fresh keys for each start of nodes
-	start         time.Time
+type runner struct {
+	*rig.Rig
+	picks []uint32
+	round int // fresh keys for each start of nodes
 }
 
-func (r *rig) bound() bound.Bound {
+func (r *runner) bound() bound.Bound {
 	return bound.Rate{Burst: burst, Interval: interval, Slack: timeout.Microseconds()}
 }
 
@@ -201,9 +188,9 @@ func zipf() []uint32 {
 }
 
 // busy returns how many seconds of CPU each primary has used.
-func (r *rig) busy(ctx context.Context) ([]float64, error) {
+func (r *runner) busy(ctx context.Context) ([]float64, error) {
 	var all []float64
-	for _, a := range r.redis {
+	for _, a := range r.Redis {
 		c := redis.NewClient(&redis.Options{Addr: a})
 		info, err := c.Info(ctx, "cpu").Result()
 		c.Close()
@@ -229,100 +216,26 @@ func (r *rig) busy(ctx context.Context) ([]float64, error) {
 	return all, nil
 }
 
-func (r *rig) prepare(ctx context.Context) error {
-	token, hash := service.NewToken()
-	r.token = token
-	r.round = int(time.Now().Unix())
-	files := map[string]string{
-		"key":          "only for measuring, not a secret!",
-		"clients.json": fmt.Sprintf(`{"clients":[{"name":"rig","namespaces":["bench"],"tokens":[{"sha256":%q}]}]}`, hash),
-		"bench.json": fmt.Sprintf(`{"namespace":"bench","policies":[{"id":"user","match":{"user":"*"},"partition":"user",
-			"algorithm":{"type":"gcra","limit":%d,"window":"1m","burst":%d},"profile":"standard","accounting":"atomic","on_failure":{"mode":"closed"}}]}`, perMinute, burst),
-	}
-	for name, text := range files {
-		if err := os.WriteFile(filepath.Join(r.folder, name), []byte(text), 0o600); err != nil {
-			return err
-		}
-	}
-	build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(r.folder, "seki"), "./cmd/seki")
-	build.Stderr = os.Stderr
-	return build.Run()
-}
-
-func free() string              { return "127.0.0.1:0" }
-func addr(i int) string         { return fmt.Sprintf("127.0.0.1:%d", 18081+i) }
-func (r *rig) key(i int) string { return fmt.Sprintf("%d-%d", r.round, r.picks[i%len(r.picks)]) }
-
-func (r *rig) configure() error {
-	for i := range 3 {
-		config, err := json.Marshal(map[string]any{
-			"listen":    map[string]string{"rest": free(), "grpc": addr(i), "admin": free()},
-			"plaintext": true, "redis": map[string]any{"addresses": r.redis, "cluster": r.cluster, "pool": 64},
-			"key_secret_file": "key", "clients": "clients.json", "policies": []string{"bench.json"}, "drain": "0s"})
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(r.folder, fmt.Sprintf("node%d.json", i)), config, 0o600); err != nil {
-			return err
-		}
-	}
-	return nil
+func (r *runner) key(i int) string {
+	return fmt.Sprintf("%d-%d", r.round, r.picks[i%len(r.picks)])
 }
 
 // with starts n nodes, and stops them after f.
-func (r *rig) with(ctx context.Context, n, cores int, f func(sender) error) error {
-	if err := r.configure(); err != nil {
-		return err
-	}
+func (r *runner) with(ctx context.Context, n, cores int, f func(sender) error) error {
 	r.round++
-	r.start = time.Now()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var clients []pb.DecisionServiceClient
-	for i := range n {
-		c := exec.CommandContext(ctx, filepath.Join(r.folder, "seki"), "-config", filepath.Join(r.folder, fmt.Sprintf("node%d.json", i)))
-		c.Stderr = os.Stderr
-		c.Env = append(os.Environ(), fmt.Sprintf("GOMAXPROCS=%d", cores))
-		if err := c.Start(); err != nil {
-			return err
-		}
-		defer func() {
-			_ = c.Process.Signal(syscall.SIGTERM) // it may be gone already
-			_ = c.Wait()
-		}()
-		if err := listening(ctx, addr(i)); err != nil {
-			return err
-		}
-		for range 4 { // connections
-			conn, err := grpc.NewClient(addr(i), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	return r.With(ctx, n, cores, func(nodes *rig.Nodes) error {
+		start := time.Now()
+		return f(func(ctx context.Context, i int) (load.Answer, error) {
+			key := r.key(i)
+			sent := time.Since(start).Microseconds()
+			d, err := nodes.Client(i).Decide(nodes.Sign(ctx), &pb.DecideRequest{Descriptors: map[string]string{"user": key}})
 			if err != nil {
-				return err
+				return load.Answer{}, err
 			}
-			defer conn.Close()
-			clients = append(clients, pb.NewDecisionServiceClient(conn))
-		}
-	}
-	return f(func(ctx context.Context, i int) (load.Answer, error) {
-		key := r.key(i)
-		sent := time.Since(r.start).Microseconds()
-		d, err := clients[i%n*4+i/n%4].Decide(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+r.token),
-			&pb.DecideRequest{Descriptors: map[string]string{"user": key}})
-		if err != nil {
-			return load.Answer{}, err
-		}
-		if d.Degraded {
-			return load.Answer{}, errors.New("degraded: the backend was not asked")
-		}
-		return load.Answer{Key: key, Admitted: d.Allowed, At: sent, Cost: 1}, nil
+			if d.Degraded {
+				return load.Answer{}, errors.New("degraded: the backend was not asked")
+			}
+			return load.Answer{Key: key, Admitted: d.Allowed, At: sent, Cost: 1}, nil
+		})
 	})
-}
-
-func listening(ctx context.Context, addr string) error {
-	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		c, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", addr)
-		if err == nil {
-			return c.Close()
-		}
-	}
-	return errors.New(addr + ": nobody listens")
 }

@@ -197,7 +197,7 @@ func TestBadJSON(t *testing.T) {
 func TestNoDecision(t *testing.T) {
 	b := testenv.Redis(t)
 	s := prepare(t, b.Addr)
-	s.config["max_in_flight"] = 5
+	s.config["max_in_flight"], s.config["namespace_share"] = 5, 1
 	s.config["timeout"] = "500ms"
 	s.config["redis"].(object)["timeout"] = "250ms"
 	token := s.one()

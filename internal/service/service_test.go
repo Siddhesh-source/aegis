@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -33,7 +34,7 @@ import (
 // dial serves s over gRPC, without a network.
 func dial(t testing.TB, s *Service) *grpc.ClientConn {
 	l := bufconn.Listen(1 << 20)
-	g := grpc.NewServer(grpc.MaxRecvMsgSize(1 << 20))
+	g := grpc.NewServer(grpc.MaxRecvMsgSize(1<<20), grpc.InTapHandle(s.Tap))
 	s.RegisterGRPC(g)
 	go func() { _ = g.Serve(l) }() // ends with Stop
 	t.Cleanup(g.Stop)
@@ -53,7 +54,7 @@ func with(t testing.TB, log *slog.Logger, engines map[string]*decision.Engine) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(engines, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000), secret
+	return New(engines, clients, NewTelemetry(log, TraceOptions{}), time.Second, 1000, 1), secret
 }
 
 // A bug answers INTERNAL, stops nothing else, and keeps what the caller sent
@@ -79,6 +80,39 @@ func TestBug(t *testing.T) {
 	}
 	if strings.Count(log.String(), "INTERNAL") != 2 || strings.Contains(log.String(), "alice") || !strings.Contains(log.String(), p.Correlation) {
 		t.Errorf("the log: %s", log.String())
+	}
+}
+
+// A full node says so before it looks at the credential, and lets go of nothing
+// that is under way.
+func TestFullNodeRefusesAtTheDoor(t *testing.T) {
+	s, _ := with(t, slog.New(slog.DiscardHandler), nil)
+	conn := dial(t, s)
+	ask := func() (int, restProblem, error) {
+		w := httptest.NewRecorder()
+		s.REST().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/decisions", strings.NewReader("{")))
+		var p restProblem
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		_, err := pb.NewDecisionServiceClient(conn).Decide(t.Context(), &pb.DecideRequest{})
+		return w.Code, p, err
+	}
+	s.running.Store(s.most)
+	code, p, err := ask()
+	if code != 503 || p.Code != Overloaded {
+		t.Errorf("REST: got %d %+v", code, p)
+	}
+	d := status.Convert(err).Details()
+	if info, ok := append(d, nil)[0].(*errdetails.ErrorInfo); status.Code(err) != codes.ResourceExhausted || !ok || info.Reason != "OVERLOADED" {
+		t.Errorf("gRPC: got %v with %v", err, d)
+	}
+	if n := s.running.Load(); n != s.most {
+		t.Errorf("%d are under way, want %d", n, s.most)
+	}
+	s.running.Store(s.most - 1)
+	if code, _, err := ask(); code != 401 || status.Code(err) != codes.Unauthenticated {
+		t.Errorf("with room: got %d and %v", code, err)
 	}
 }
 

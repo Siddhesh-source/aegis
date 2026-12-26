@@ -23,12 +23,16 @@ type Plan struct {
 	Duration time.Duration // of the schedule; answers may come later
 	Workers  int           // most requests under way at once
 	Timeout  time.Duration // for one request, from the moment it is sent
+
+	// Each sees every answer, from many goroutines at once. It may be nil.
+	Each func(due, done time.Time, a Answer, err error)
 }
 
 // Answer is what a request achieved.
 type Answer struct {
 	Key      string // the limit it counted against, if one did
 	Admitted bool
+	Degraded bool  // decided without the backend
 	At       int64 // when it was counted, in microseconds of the backend's clock
 	Cost     int64
 }
@@ -97,6 +101,9 @@ func Run(ctx context.Context, p Plan, b bound.Bound, send func(context.Context, 
 				cancel()
 				t.last = time.Now()
 				t.took.add(t.last.Sub(due))
+				if p.Each != nil {
+					p.Each(due, t.last, a, err)
+				}
 				if err != nil {
 					t.failed++
 				} else if a.Admitted {

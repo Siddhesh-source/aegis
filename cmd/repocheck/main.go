@@ -50,6 +50,16 @@ func run(args []string, in io.Reader) ([]string, error) {
 			for _, p := range checkMessage(message) {
 				problems = append(problems, hash+": "+p)
 			}
+			if hash == "" {
+				continue // an empty range
+			}
+			p, err := checkSize(".", hash)
+			if err != nil {
+				return nil, err
+			}
+			if p != "" {
+				problems = append(problems, hash+": "+p)
+			}
 		}
 		return problems, nil
 	}
