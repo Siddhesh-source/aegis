@@ -238,6 +238,8 @@ var guards = []guard{
 		"width := min(len(qs), together)", "width := len(qs)", "TestBatchLargerThanTheRoom", nodeTests},
 	{"a short stall is no outage", gateFile,
 		"time.Since(g.silent) >= g.o.Silence", "!g.silent.IsZero()", "TestShortStall", ""},
+	{"callers behind a stall get the failure mode", gateFile,
+		"time.Since(g.failed) < g.o.Timeout*3/2", "false", "TestWaitingBehindAStall", ""},
 	{"a shadow counts in keys of its own", "internal/policy/match.go",
 		"if c.shadow != 0 {", "if false {", "TestTrials", "./internal/decision"},
 	{"a canary keeps its callers", "internal/decision/release.go",
