@@ -100,7 +100,7 @@ func Offers(backends ...storage.Backend) policy.Backend {
 	for _, b := range backends {
 		o.Profiles = append(o.Profiles, b.Profile())
 		if b.Profile() == policy.Standard {
-			o.OnePartition = b.OnePartition()
+			o.OnePartition, o.Places = b.OnePartition(), true
 		}
 	}
 	return o
@@ -116,6 +116,14 @@ func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
 	}
 	return e
 }
+
+// NewPlace names a place for work in progress that a caller asks for.
+func (e *Engine) NewPlace(id string, descriptors map[string]string) (policy.Place, error) {
+	return e.policies.NewPlace(id, descriptors)
+}
+
+// OldPlace reads the ID of a place.
+func (e *Engine) OldPlace(id string) (policy.Place, error) { return e.policies.OldPlace(id) }
 
 // part is what one backend can decide in one step.
 type part struct {

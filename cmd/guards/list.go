@@ -296,4 +296,6 @@ var guards = []guard{
 		"if not mine then return {0} end", "", "TestPlaceOver", "./internal/lease"},
 	{"the number of a holder never goes back", "internal/lease/places.lua",
 		"or '0') + 1, now)", "or '0') + 1, 0)", "TestPlaceOver", "./internal/lease"},
+	{"the ID of a place cannot be made up", "internal/policy/place.go",
+		"if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) {", "if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) && strings.Count(id, \"~\") != 3 {", "TestPlaces", "./internal/policy"},
 }

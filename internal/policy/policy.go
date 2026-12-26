@@ -22,6 +22,7 @@ type Set struct {
 	NoPolicy    string                `json:"no_policy,omitempty"`   // "allow" (default) or "refuse"
 	NewKeys     *NewKeys              `json:"new_keys,omitempty"`    // default: 500,000 in an hour
 	Policies    []Policy              `json:"policies"`
+	Places      []Places              `json:"places,omitempty"` // for work in progress
 
 	// MaxAge is how long a node may go on without hearing from the control
 	// plane. Then the failure modes decide. No limit if not set.
