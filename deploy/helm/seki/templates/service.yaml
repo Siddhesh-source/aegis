@@ -1,0 +1,32 @@
+{{- range $headless := tuple false true }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # A gRPC client keeps its connection. With the headless one it finds all
+  # nodes and can spread its calls.
+  name: {{ include "seki.name" $ }}{{ if $headless }}-nodes{{ end }}
+  labels: {{- include "seki.labels" $ | nindent 4 }}
+  {{- with $.Values.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $headless }}
+  clusterIP: None
+  {{- else }}
+  type: {{ $.Values.service.type }}
+  {{- end }}
+  selector: {{- include "seki.pods" $ | nindent 4 }}
+  ports:
+    {{- range $name, $port := dict "rest" 8080 "grpc" 8081 }}
+    - name: {{ $name }}
+      port: {{ $port }}
+      targetPort: {{ $name }}
+      {{- if $.Values.config.plaintext }}
+      appProtocol: {{ if eq $name "grpc" }}kubernetes.io/h2c{{ else }}http{{ end }}
+      {{- end }}
+      {{- with index $.Values.service.nodePorts $name }}{{ if not $headless }}
+      nodePort: {{ . }}
+      {{- end }}{{ end }}
+    {{- end }}
+{{- end }}
