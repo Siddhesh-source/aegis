@@ -87,7 +87,7 @@ Described in [`PROOF.md`](PROOF.md) §2.
 | A04 | Scenario A04 | 13 | T3 | Proven | `TestSeveralLimits` in [this test](../internal/decision/decision_test.go), [refusals](../internal/policy/policy_test.go) |
 | A05 | Scenario A05 | 13 | T5 | Planned | |
 | A06 | Scenario A06 | 13 | T3 | Proven | `TestRedisFailover` in [this test](../internal/storage/failover_test.go), [lost quota](../bench/results/raw/redis-failover.json) |
-| A07 | Scenario A07 | 13 | T6 | Planned | |
+| A07 | Scenario A07 | 13 | T6 | Proven | [No mixed version](../internal/service/release_test.go), [five nodes under load](../bench/results/B13.json) |
 | A08 | Scenario A08 | 13 | T8 | Planned | |
 | A09 | Scenario A09 | 13 | T5 | Planned | |
 | A10 | Scenario A10 | 13 | T5 | Planned | |

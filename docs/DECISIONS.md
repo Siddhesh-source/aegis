@@ -295,3 +295,10 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Context:** a node that is cut off from the control plane cannot know whether its policies are still the newest.
 **Choice:** it goes on. A namespace that cannot accept this sets `max_age`, and then its failure modes decide. A restart does not make policies new: the time is kept with the snapshot.
 **Cost:** without `max_age`, a node can enforce an old limit for a long time. `seki_policy_age_seconds` shows it.
+
+### D-048 · B13 asks a busy node again
+2026-12-26
+**Context:** the first official run stopped in its second part. Redis did not answer in time for a moment, a node refused one question as `OVERLOADED`, and the program took any refusal for a failure. The target does not ask for that.
+**Options:** wait for another machine; ask again.
+**Choice:** ask again while the clock runs on, so that a stall makes the result worse. Requests without a decision are published, and more than 1% of them stop the run. A node that mixes versions or goes back still does. The target stays.
+**Cost:** a rule became looser after a run had failed. The second official run was measured with it, on the branch `ticket/6-benchmark`; the program reaches `main` with the next ticket.
