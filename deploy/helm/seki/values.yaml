@@ -1,0 +1,62 @@
+# Seki needs a Redis or a PostgreSQL that is there already. This chart starts
+# neither.
+
+image:
+  repository: ghcr.io/siddhesh-source/seki
+  tag: ""     # the appVersion of the chart, if not set
+  digest: ""  # sha256:..., wins over the tag
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Nodes, if autoscaling is off. Three survive the loss of a machine.
+replicas: 3
+
+# seki.json, see docs/OPERATIONS.md section 7. The chart sets the ports, and
+# drain if it is not here. The files of the secret are beside it.
+config:
+  plaintext: false
+  key_secret_file: key
+  clients: clients.json
+
+# A Secret that exists: with key, clients.json, passwords, DSNs, certificates.
+# Nodes read clients, certificates and operators again when it changes.
+secret: ""
+
+# Policies in files: one document for each namespace. A change restarts the
+# nodes one after the other. Not together with config.control.
+policies: {}
+
+service:
+  type: ClusterIP
+  annotations: {}
+  nodePorts: {}  # rest and grpc, for the type NodePort
+
+# A decision is work for the CPU, and a node uses little memory. So the CPU
+# says when more nodes are needed. A limit makes Go use that many threads.
+resources:
+  requests: {cpu: "1", memory: 128Mi}
+  limits: {cpu: "2", memory: 512Mi}
+
+autoscaling:
+  enabled: false
+  min: 3
+  max: 10
+  cpu: 60  # percent of the request; the rest is for the time until a new node runs
+
+# Who may connect. Without callers, everybody who can reach a node may ask it,
+# with a credential. Metrics and the control API need their own peers.
+networkPolicy:
+  enabled: true
+  callers: []     # peers for rest and grpc, as in a NetworkPolicy
+  operators: []   # peers for the control API; nobody if empty
+  monitoring: []  # peers for metrics; nobody if empty
+
+# Alarms as a PrometheusRule. Needs the Prometheus Operator.
+prometheusRule:
+  enabled: false
+  labels: {}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+priorityClassName: ""

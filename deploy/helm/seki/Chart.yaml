@@ -1,0 +1,9 @@
+apiVersion: v2
+name: seki
+description: Distributed rate limiting with stated guarantees
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/Siddhesh-source/seki
+sources: [https://github.com/Siddhesh-source/seki]
+kubeVersion: ">=1.30.0-0"
