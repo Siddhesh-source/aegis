@@ -60,6 +60,8 @@ type Config struct {
 		DSNFile   string `json:"dsn_file"`
 		Snapshots string `json:"snapshots"` // a folder for the last good policies
 		Name      string `json:"name"`      // of this node, its host name if not set
+		Listen    string `json:"listen"`    // where operators manage policies, if this node lets them
+		Operators string `json:"operators"` // who they are, and their roles
 	} `json:"control"`
 
 	Timeout     policy.Duration `json:"timeout"`         // for one decision
@@ -136,6 +138,8 @@ func (c *Config) check() error {
 		return errors.New("needs policies from files or from control; choose one")
 	case c.Control != nil && (c.Control.DSNFile == "" || c.Control.Snapshots == ""):
 		return errors.New("control needs a dsn_file and a folder for snapshots")
+	case c.Control != nil && (c.Control.Listen == "") != (c.Control.Operators == ""):
+		return errors.New("control needs both listen and operators, or neither")
 	case c.Timeout <= 0 || c.MaxInFlight < 1 || c.Drain < 0:
 		return errors.New("timeout and max_in_flight must be positive, drain not negative")
 	case c.Share < 0 || c.Share > 1:
@@ -164,7 +168,7 @@ func (c *Config) locate(folder string) {
 		paths = append(paths, &c.Postgres.DSNFile)
 	}
 	if c.Control != nil {
-		paths = append(paths, &c.Control.DSNFile, &c.Control.Snapshots)
+		paths = append(paths, &c.Control.DSNFile, &c.Control.Snapshots, &c.Control.Operators)
 	}
 	for _, p := range paths {
 		if *p != "" && !filepath.IsAbs(*p) {
