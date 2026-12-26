@@ -9,5 +9,5 @@
   "files": ["dist"],
   "engines": {"node": ">=20"},
   "scripts": {"prepack": "tsc"},
-  "devDependencies": {"@types/node": "22.20.8", "typescript": "7.1.2"}
+  "devDependencies": {"@types/node": "26.6.12", "typescript": "7.1.2"}
 }
