@@ -1,11 +1,13 @@
 package control
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -40,9 +42,23 @@ func (f *failure) Error() string { return f.text }
 
 var forbidden = &failure{http.StatusForbidden, "FORBIDDEN", "your roles do not allow this in that namespace"}
 
+// Asked is the body of a change.
+type Asked struct {
+	Namespace string          `json:"namespace"`
+	Replaces  int64           `json:"replaces"` // the revision that you have seen
+	Action    string          `json:"action"`
+	Reason    string          `json:"reason"`
+	Version   int64           `json:"version,omitempty"`
+	By        string          `json:"by,omitempty"`
+	Share     int             `json:"share,omitempty"`
+	Policies  json.RawMessage `json:"policies,omitempty"` // to save
+}
+
 // Handler answers operators.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/policies:validate", a.answer(a.validate))
+	mux.HandleFunc("POST /v1/changes", a.answer(a.change))
 	mux.HandleFunc("GET /v1/changes", a.answer(a.history))
 	mux.HandleFunc("GET /v1/status", a.answer(a.status))
 	mux.HandleFunc("GET /v1/versions/{version}", a.answer(a.version))
@@ -94,6 +110,66 @@ func explain(err error) *failure {
 		return &failure{http.StatusBadRequest, "INVALID_REQUEST", err.Error()}
 	}
 	return &failure{http.StatusServiceUnavailable, "UNAVAILABLE", "the store of policies does not answer; quote the correlation ID"}
+}
+
+func read(r *http.Request, into any) error {
+	text, err := io.ReadAll(r.Body)
+	if err == nil {
+		err = strict(bytes.NewReader(text), into)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return nil
+}
+
+// check compiles policies for the operator that sent them.
+func (a *API) check(o *Operator, document []byte) (*policy.Set, []policy.Problem, error) {
+	set, err := policy.Parse(bytes.NewReader(document))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: policies: %w", ErrInvalid, err)
+	}
+	if !o.may(set.Namespace, Editor) {
+		return nil, nil, forbidden
+	}
+	return set, a.Compile(set), nil
+}
+
+func (a *API) validate(r *http.Request, o *Operator) (any, error) {
+	var document json.RawMessage
+	if err := read(r, &document); err != nil {
+		return nil, err
+	}
+	_, problems, err := a.check(o, document)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"valid": len(problems) == 0, "problems": append([]policy.Problem{}, problems...)}, nil
+}
+
+func (a *API) change(r *http.Request, o *Operator) (any, error) {
+	var q Asked
+	if err := read(r, &q); err != nil {
+		return nil, err
+	}
+	needs := Publisher
+	if q.Action == Save {
+		needs = Editor
+	}
+	if !o.may(q.Namespace, needs) {
+		return nil, forbidden
+	}
+	if q.Action == Save {
+		set, problems, err := a.check(o, q.Policies)
+		if err != nil {
+			return nil, err
+		}
+		if set.Namespace != q.Namespace || len(problems) > 0 {
+			return nil, fmt.Errorf("%w: the policies are for %q and have the problems %v", ErrInvalid, set.Namespace, problems)
+		}
+	}
+	return a.Store.Apply(r.Context(), q.Replaces, Change{Action: q.Action, Version: q.Version, Actor: o.Name, Reason: q.Reason,
+		Document: string(q.Policies), State: State{Namespace: q.Namespace, By: q.By, Share: q.Share}})
 }
 
 func number(text string) (int64, error) {
