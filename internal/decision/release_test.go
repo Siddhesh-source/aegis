@@ -99,7 +99,7 @@ func TestOldPolicies(t *testing.T) {
 		t.Errorf("with new policies: %+v", d)
 	}
 	confirmed = confirmed.Add(-2 * time.Minute)
-	if d := r.ask(t, "alice"); d.Allowed || !d.Degraded || d.Reason != Unavailable {
+	if d := r.ask(t, "alice"); d.Allowed || !d.Degraded || d.Reason != PolicyStale {
 		t.Errorf("with old policies: %+v", d)
 	}
 }

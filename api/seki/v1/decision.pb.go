@@ -35,6 +35,7 @@ const (
 	Reason_REASON_NO_POLICY           Reason = 4
 	Reason_REASON_BACKEND_UNAVAILABLE Reason = 5
 	Reason_REASON_CARDINALITY_LIMIT   Reason = 6
+	Reason_REASON_POLICY_STALE        Reason = 7
 )
 
 // Enum value maps for Reason.
@@ -47,6 +48,7 @@ var (
 		4: "REASON_NO_POLICY",
 		5: "REASON_BACKEND_UNAVAILABLE",
 		6: "REASON_CARDINALITY_LIMIT",
+		7: "REASON_POLICY_STALE",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":         0,
@@ -56,6 +58,7 @@ var (
 		"REASON_NO_POLICY":           4,
 		"REASON_BACKEND_UNAVAILABLE": 5,
 		"REASON_CARDINALITY_LIMIT":   6,
+		"REASON_POLICY_STALE":        7,
 	}
 )
 
@@ -644,7 +647,7 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x06result\"5\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*\xbb\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\xd4\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REASON_WITHIN_QUOTA\x10\x01\x12\x19\n" +
@@ -652,7 +655,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\rREASON_EXEMPT\x10\x03\x12\x14\n" +
 	"\x10REASON_NO_POLICY\x10\x04\x12\x1e\n" +
 	"\x1aREASON_BACKEND_UNAVAILABLE\x10\x05\x12\x1c\n" +
-	"\x18REASON_CARDINALITY_LIMIT\x10\x062\x96\x01\n" +
+	"\x18REASON_CARDINALITY_LIMIT\x10\x06\x12\x17\n" +
+	"\x13REASON_POLICY_STALE\x10\a2\x96\x01\n" +
 	"\x0fDecisionService\x129\n" +
 	"\x06Decide\x12\x16.seki.v1.DecideRequest\x1a\x17.seki.v1.DecideResponse\x12H\n" +
 	"\vDecideBatch\x12\x1b.seki.v1.DecideBatchRequest\x1a\x1c.seki.v1.DecideBatchResponseBX\n" +

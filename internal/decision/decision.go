@@ -35,6 +35,10 @@ const (
 	// Unavailable means that a backend was away and nobody's quota is known to
 	// be used up. The failure mode decided.
 	Unavailable Reason = "BACKEND_UNAVAILABLE"
+
+	// PolicyStale means that the policies are older than their max_age. The
+	// failure mode decided.
+	PolicyStale Reason = "POLICY_STALE"
 )
 
 // MaxID is the longest request ID, in bytes.
@@ -247,6 +251,9 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 		d.Reason = TooManyKeys
 	case d.Degraded:
 		d.Reason = Unavailable
+		if p.old {
+			d.Reason = PolicyStale
+		}
 	}
 	if d.Degraded && failed == nil {
 		e.fallBack(&d, counted, parts)
