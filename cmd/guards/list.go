@@ -228,4 +228,6 @@ var guards = []guard{
 		"if s.running.Load() < s.most {", "if true {", "TestFullNodeRefusesAtTheDoor", ""},
 	{"the check opens all connections", "internal/storage/redis.go",
 		"range c.Options().PoolSize", "range 1", "TestCheckOpensAllConnections", ""},
+	{"a batch works on few items at once", serviceFile,
+		"width := min(len(qs), together)", "width := len(qs)", "TestBatchLargerThanTheRoom", nodeTests},
 }

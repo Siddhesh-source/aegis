@@ -3,6 +3,7 @@ package node_test
 import (
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,35 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/testenv"
 )
+
+// A batch needs room for what it does at once, not for all of its items.
+func TestBatchLargerThanTheRoom(t *testing.T) {
+	b := testenv.Redis(t)
+	s := prepare(t, b.Addr)
+	s.config["max_in_flight"], s.config["namespace_share"] = 16, 1
+	entry, token := client("one", "vault")
+	s.json("clients.json", object{"clients": []object{entry}})
+	n := s.running()
+	b.Slow(t, 100*time.Millisecond)
+	defer b.Slow(t, 0)
+	qs := make([]question, 40)
+	for i := range qs {
+		qs[i] = question{Descriptors: map[string]string{"tenant": strconv.Itoa(i)}}
+	}
+	start := time.Now()
+	all, got, err := overREST(t, n, nil).batch(t.Context(), token, qs)
+	if err != nil || len(all) != len(qs) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for i, d := range all {
+		if !d.Allowed || d.Error != "" {
+			t.Errorf("item %d: got %+v", i, d)
+		}
+	}
+	if took := time.Since(start); took < 300*time.Millisecond {
+		t.Errorf("40 items took %v: more than 16 were under way", took)
+	}
+}
 
 // Scenario A09, small: ten times as many callers as a node has places. It
 // decides for as many as it can, refuses the others, and is well afterwards.

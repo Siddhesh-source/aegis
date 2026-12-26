@@ -23,6 +23,10 @@ import (
 // MaxBatch is the largest number of decisions in one batch.
 const MaxBatch = 100
 
+// together is how many of them are under way at once. A batch takes only so
+// many places, so that a node with few of them can still answer it.
+const together = 16
+
 // Code says why there is no decision.
 type Code string
 
@@ -79,6 +83,14 @@ type tenant struct {
 	running atomic.Int64
 }
 
+// called is the name of the namespace, if there is one.
+func (t *tenant) called() string {
+	if t == nil {
+		return ""
+	}
+	return t.name
+}
+
 // New returns a service. A decision takes at most timeout, and at most this
 // many are under way at once, of which one namespace gets a share.
 func New(engines map[string]*decision.Engine, clients *Clients, tel *Telemetry, timeout time.Duration, most int, share float64) *Service {
@@ -127,22 +139,27 @@ func (s *Service) decide(ctx context.Context, in call, c *Client, q Question) Ou
 	defer leave()
 	limited, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	p, namespace, done, err := s.plan(c, q)
+	p, t, err := s.plan(c, q)
 	if err != nil {
-		s.tel.record(in, namespace, nil, Outcome{Err: err})
+		s.tel.record(in, t.called(), nil, Outcome{Err: err})
 		return Outcome{Err: err}
 	}
-	defer done()
-	return s.count(ctx, limited, in, namespace, p)
+	return s.count(ctx, limited, in, t, p)
 }
 
-// count makes one planned decision. The caller waits on ctx; limited ends no
-// later.
-func (s *Service) count(ctx, limited context.Context, in call, namespace string, p *decision.Plan) Outcome {
+// count makes one planned decision, if the namespace has room in its share.
+// The caller waits on ctx; limited ends no later.
+func (s *Service) count(ctx, limited context.Context, in call, t *tenant, p *decision.Plan) Outcome {
+	leave, full := t.enter()
+	if full != nil {
+		s.tel.record(in, t.name, nil, Outcome{Err: full})
+		return Outcome{Err: full}
+	}
+	defer leave()
 	limited, seen := watch(limited)
 	d, err := p.Decide(limited)
 	out := Outcome{d, explain(ctx, err)}
-	s.tel.record(in, namespace, seen, out)
+	s.tel.record(in, t.name, seen, out)
 	return out
 }
 
@@ -156,7 +173,8 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 	if len(qs) == 0 || len(qs) > MaxBatch {
 		return refuse(&Error{Code: Invalid, Text: fmt.Sprintf("a batch has 1 to %d items", MaxBatch)})
 	}
-	leave, full := s.enter(len(qs))
+	width := min(len(qs), together)
+	leave, full := s.enter(width)
 	if full != nil {
 		return refuse(full)
 	}
@@ -165,18 +183,19 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 	defer cancel()
 
 	out := make([]Outcome, len(qs))
+	places := make(chan struct{}, width)
 	last := map[string]chan struct{}{} // by key: the latest item that uses it
 	var wg sync.WaitGroup
 	for i, q := range qs {
-		p, namespace, leave, err := s.plan(c, q)
+		p, t, err := s.plan(c, q)
 		if err != nil {
 			out[i] = Outcome{Err: err}
-			s.tel.record(in, namespace, nil, out[i])
+			s.tel.record(in, t.called(), nil, out[i])
 			continue
 		}
 		keys := p.Keys()
 		if q.ID != "" {
-			keys = append(keys, "id:"+namespace+":"+q.ID) // the same ID for something else
+			keys = append(keys, "id:"+t.name+":"+q.ID) // the same ID for something else
 		}
 		done := make(chan struct{})
 		var before []chan struct{}
@@ -188,47 +207,39 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 		}
 		wg.Go(func() {
 			defer close(done)
-			defer leave()
 			for _, b := range before {
 				<-b // ends in time: every decision has the deadline of the batch
 			}
+			places <- struct{}{} // never held by one that still waits for others
+			defer func() { <-places }()
 			// Ask the clock: a connection can notice the deadline a moment before
 			// the context does.
 			if end, _ := limited.Deadline(); limited.Err() != nil || !time.Now().Before(end) {
 				out[i] = Outcome{Err: &Error{Code: Deadline, Text: "the batch ran out of time; this item did not count"}}
-				s.tel.record(in, namespace, nil, out[i])
+				s.tel.record(in, t.name, nil, out[i])
 				return
 			}
-			out[i] = s.count(ctx, limited, in, namespace, p)
+			out[i] = s.count(ctx, limited, in, t, p)
 		})
 	}
 	wg.Wait()
 	return out, nil
 }
 
-// plan checks what a client asks for, says which namespace that is, and takes
-// a place in its share. A namespace that does not exist and one that belongs to
-// others look the same.
-func (s *Service) plan(c *Client, q Question) (_ *decision.Plan, namespace string, leave func(), _ *Error) {
+// plan checks what a client asks for, and says which namespace that is, if any.
+// One that does not exist and one that belongs to others look the same.
+func (s *Service) plan(c *Client, q Question) (*decision.Plan, *tenant, *Error) {
 	if q.Namespace == "" {
 		if len(c.Namespaces) != 1 {
-			return nil, "", nil, &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
+			return nil, nil, &Error{Code: Invalid, Text: "this credential is good for several namespaces; name one"}
 		}
 		q.Namespace = c.Namespaces[0]
 	} else if !slices.Contains(c.Namespaces, q.Namespace) {
-		return nil, "", nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
+		return nil, nil, &Error{Code: Forbidden, Text: "this credential is not good for that namespace"}
 	}
 	t := s.tenants[q.Namespace]
-	leave, full := t.enter()
-	if full != nil {
-		return nil, t.name, nil, full
-	}
 	p, err := t.engine.Plan(decision.Request{ID: q.ID, Credential: c.Name, Descriptors: q.Descriptors, Cost: q.Cost})
-	if err != nil {
-		leave()
-		return nil, t.name, nil, explain(context.Background(), err)
-	}
-	return p, t.name, leave, nil
+	return p, t, explain(context.Background(), err)
 }
 
 // explain turns an error into what the caller of ctx is told.

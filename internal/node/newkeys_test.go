@@ -2,7 +2,6 @@ package node_test
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,19 +25,6 @@ func TestShareOfANode(t *testing.T) {
 	}
 	b.Slow(t, 300*time.Millisecond)
 	defer b.Slow(t, 0)
-	all, _, err := over.batch(t.Context(), token, slices.Repeat([]question{loud}, 6))
-	if err != nil {
-		t.Fatal(err)
-	}
-	refused := 0
-	for _, d := range all {
-		if d.Error == "OVERLOADED" {
-			refused++
-		}
-	}
-	if refused != 1 {
-		t.Errorf("%d of 6 are refused, want 1", refused)
-	}
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Go(func() { _, _ = over.decide(t.Context(), token, loud) })
@@ -47,8 +33,9 @@ func TestShareOfANode(t *testing.T) {
 	if d, err := over.decide(t.Context(), token, loud); err != nil || d.Error != "OVERLOADED" {
 		t.Errorf("over its share: got %+v %v", d, err)
 	}
-	if d, err := over.decide(t.Context(), token, question{Namespace: "vault", Descriptors: map[string]string{"tenant": "a"}}); err != nil || d.Error != "" {
-		t.Errorf("the other namespace: got %+v %v", d, err)
+	quiet := question{Namespace: "vault", Descriptors: map[string]string{"tenant": "a"}}
+	if all, _, err := over.batch(t.Context(), token, []question{loud, quiet}); err != nil || all[0].Error != "OVERLOADED" || all[1].Error != "" {
+		t.Errorf("a batch for both: got %+v %v", all, err)
 	}
 	wg.Wait()
 }

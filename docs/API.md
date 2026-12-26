@@ -70,7 +70,7 @@ Every answer has a correlation ID, in the header `X-Correlation-Id`, except when
 
 ## 2. Batch
 
-`POST /v1/decisions:batch`, up to 100 items. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the time of the batch is over, unfinished items get `DEADLINE_EXCEEDED`. An invalid item gets its own error. A request ID that appears twice counts once.
+`POST /v1/decisions:batch`, up to 100 items, of which 16 are decided at a time. **Each item is its own decision,** made in order for equal keys. One may be refused or fail without the others. Results come back in the order of the request. When the time of the batch is over, unfinished items get `DEADLINE_EXCEEDED`. An invalid item gets its own error. A request ID that appears twice counts once.
 
 For several limits that must hold *together*, use one decision with several policies, not a batch.
 
