@@ -64,7 +64,7 @@ An error means that there is **no decision**. A backend that is away is no error
 
 REST errors are `application/problem+json` with `code` and `correlation_id`. gRPC errors carry a `google.rpc.ErrorInfo` with the code as `reason` and the domain `seki`. A gRPC message above 1 MiB is refused by gRPC itself, without that.
 
-Every answer has a correlation ID, in the header `X-Correlation-Id`. It is the trace ID if the request had a `traceparent`.
+Every answer has a correlation ID, in the header `X-Correlation-Id`, except when a full node refuses before it reads the request. It is the trace ID if the request had a `traceparent`.
 
 **Credentials:** `Authorization: Bearer <token>`, or a client certificate. If a token is sent, it has to be right.
 

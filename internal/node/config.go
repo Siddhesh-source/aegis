@@ -72,7 +72,7 @@ func ReadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Timeout: policy.Duration(time.Second), MaxInFlight: 4096, Drain: policy.Duration(5 * time.Second)}
+	c := &Config{Timeout: policy.Duration(time.Second), MaxInFlight: 512, Drain: policy.Duration(5 * time.Second)}
 	c.Listen.REST, c.Listen.GRPC, c.Listen.Admin = ":8080", ":8081", "127.0.0.1:9090"
 	d := json.NewDecoder(bytes.NewReader(text))
 	d.DisallowUnknownFields()
@@ -88,7 +88,7 @@ func ReadConfig(path string) (*Config, error) {
 		}
 	}
 	if c.Redis != nil && c.Redis.Timeout == 0 {
-		c.Redis.Timeout = policy.Duration(25 * time.Millisecond)
+		c.Redis.Timeout = policy.Duration(20 * time.Millisecond)
 	}
 	if c.Postgres != nil && c.Postgres.Timeout == 0 {
 		c.Postgres.Timeout = policy.Duration(250 * time.Millisecond) // it waits for a standby

@@ -39,6 +39,7 @@ type TraceOptions struct {
 type Telemetry struct {
 	registry  *prometheus.Registry
 	decisions *prometheus.CounterVec
+	shed      prometheus.Counter // the one of decisions for a node that is full
 	seconds   *prometheus.HistogramVec
 	backend   *prometheus.HistogramVec
 	failures  *prometheus.CounterVec
@@ -71,6 +72,7 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "Limits that started. The budget new_keys bounds them for each node."}, []string{"namespace"}),
 		log: log, traces: traces,
 	}
+	t.shed = t.decisions.WithLabelValues("", "", "error", string(Overloaded), "false")
 	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {

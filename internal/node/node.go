@@ -286,7 +286,7 @@ func (n *Node) listen(ctx context.Context, c *Config, svc *service.Service, id *
 
 	n.rest = server(svc.REST(), time.Duration(c.Timeout))
 	o := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(1000), grpc.MaxHeaderListSize(16 << 10),
+		grpc.InTapHandle(svc.Tap), grpc.MaxRecvMsgSize(1 << 20), grpc.MaxConcurrentStreams(256), grpc.MaxHeaderListSize(16 << 10),
 		grpc.ConnectionTimeout(5 * time.Second),
 		// Now and then a client connects anew, so that new nodes get their share.
 		grpc.KeepaliveParams(keepalive.ServerParameters{MaxConnectionIdle: 5 * time.Minute, MaxConnectionAge: 10 * time.Minute,

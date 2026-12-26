@@ -224,4 +224,6 @@ var guards = []guard{
 		"g.held || g.testing", "g.testing", "TestStartWithoutRedis", nodeTests},
 	{"a namespace gets only its share of a node", serviceFile,
 		"take(&t.running, 1, t.most,", "take(&t.running, 1, 1<<40,", "TestShareOfANode", nodeTests},
+	{"a full node refuses before it does any work", "internal/service/shed.go",
+		"if s.running.Load() < s.most {", "if true {", "TestFullNodeRefusesAtTheDoor", ""},
 }
