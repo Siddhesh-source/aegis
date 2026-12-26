@@ -298,4 +298,6 @@ var guards = []guard{
 		"or '0') + 1, now)", "or '0') + 1, 0)", "TestPlaceOver", "./internal/lease"},
 	{"the ID of a place cannot be made up", "internal/policy/place.go",
 		"if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) {", "if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) && strings.Count(id, \"~\") != 3 {", "TestPlaces", "./internal/policy"},
+	{"a place that is over is no failure of Redis", "internal/service/places.go",
+		"			return over, nil\n		}\n		return nil, err", "			return over, context.Canceled\n		}\n		return nil, err", "TestPlaces", "./internal/node"},
 }

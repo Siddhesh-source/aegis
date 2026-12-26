@@ -48,6 +48,7 @@ type Telemetry struct {
 	newKeys   *prometheus.CounterVec
 	shadows   *prometheus.CounterVec
 	hot       *prometheus.CounterVec
+	leases    *prometheus.CounterVec
 
 	log    *slog.Logger
 	lines  lines
@@ -78,10 +79,12 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "What a shadow would have decided, beside what was decided."}, []string{"namespace", "enforced", "shadow"}),
 		hot: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_hot_requests_total",
 			Help: "Requests for a limit that one node is asked for at least 20 times in a second."}, []string{"namespace", "policy"}),
+		leases: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_lease_requests_total",
+			Help: "What was done with places for work in progress. An outcome other than done is an error."}, []string{"namespace", "operation", "outcome"}),
 		log: log, traces: traces,
 	}
 	t.shed = t.decisions.WithLabelValues("", "", "error", string(Overloaded), "false")
-	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot,
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows, t.hot, t.leases,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {
 		// Its queue has a fixed size. When it is full, traces are dropped, not

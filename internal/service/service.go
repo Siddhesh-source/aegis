@@ -76,6 +76,7 @@ type Service struct {
 	timeout time.Duration
 	most    int64
 	running atomic.Int64
+	holders *Holders // nil without Redis
 }
 
 // tenant is one namespace, with its own share of the places for decisions.
