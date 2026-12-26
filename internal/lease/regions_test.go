@@ -178,3 +178,37 @@ func TestLateBudget(t *testing.T) {
 		t.Errorf("%d are left, want 999", a.Limits[0].Remaining)
 	}
 }
+
+// A region is lost with all that it holds. After the time of a budget, the
+// other one gets all that refills.
+func TestLostRegion(t *testing.T) {
+	coordinator := server(t)
+	last := 500 * time.Millisecond
+	regions := []*simulated{region(t, coordinator, 5*time.Millisecond, last), region(t, coordinator, 5*time.Millisecond, last)}
+	refills := algorithm.Limit{Kind: algorithm.TokenBucket, Count: 1000, Period: 1e6, Burst: 1000}
+	use := func(s *simulated, d time.Duration, wg *sync.WaitGroup) *atomic.Int64 {
+		var n atomic.Int64
+		for i := range 8 {
+			wg.Go(func() {
+				for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+					if ask(t, s.nodes[i%2], hot("lost", refills, 1, 1000)).Allowed {
+						n.Add(1)
+					}
+				}
+			})
+		}
+		return &n
+	}
+	var wg sync.WaitGroup
+	use(regions[0], time.Second, &wg)
+	use(regions[1], time.Second, &wg)
+	wg.Wait() // the first region is never heard of again
+	regions[0].cut.Store(true)
+	use(regions[1], last, &wg)
+	wg.Wait()
+	n := use(regions[1], time.Second, &wg)
+	wg.Wait()
+	if got := n.Load(); got < 900 {
+		t.Errorf("the other region got %d of 1,000 in a second", got)
+	}
+}
