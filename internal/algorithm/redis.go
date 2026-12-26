@@ -94,6 +94,10 @@ type Request struct {
 	// that a repetition gets the same answer. Asks identifies what is asked
 	// for; it has no spaces. Both are empty for a request without an ID.
 	Record, Asks string
+
+	// Known says that nothing new may be stored: the request is refused with
+	// ErrNewKeys if a limit has no state yet. A repetition is still answered.
+	Known bool
 }
 
 // Decision is the answer of one limit.
@@ -111,10 +115,15 @@ type Answer struct {
 	Repeated bool // it was decided before, and nothing was counted now
 	Returned bool // it was counted before and given back
 	Limits   []Decision
+	Created  int64 // limits that had no state before
 }
 
 // ErrConflict means that a request ID was used for a different request.
 var ErrConflict = errors.New("the request ID was used for something else")
+
+// ErrNewKeys means that a request with Known needs new state. It has not
+// counted.
+var ErrNewKeys = errors.New("a limit has no state yet, and may not get one")
 
 // Validate says why a request can never be decided.
 func (r Request) Validate() error {
@@ -230,7 +239,11 @@ func (r Request) returnArgs(a Answer) []any {
 }
 
 func (r Request) decideArgs(around []int64) []any {
-	args := []any{r.Asks, r.Cost}
+	may := 1
+	if r.Known {
+		may = 0
+	}
+	args := []any{r.Asks, r.Cost, may}
 	for i, c := range r.Counts {
 		own := c.Limit.numbers(around[i])
 		args = append(args, string(c.Limit.Kind), len(own))
@@ -268,11 +281,18 @@ func (r Request) Parse(reply []int64) (Answer, error) {
 	if len(reply) == 1 && reply[0] == -2 {
 		return Answer{}, ErrConflict
 	}
-	if len(reply) != 2+5*len(r.Counts) || reply[0] < 0 || reply[0] > 2 {
+	if len(reply) == 1 && reply[0] == -3 {
+		return Answer{}, ErrNewKeys
+	}
+	if len(reply) != 3+5*len(r.Counts) || reply[0] < 0 || reply[0] > 2 {
 		return Answer{}, fmt.Errorf("unexpected reply of %d numbers", len(reply))
 	}
 	a := Answer{Allowed: reply[1] == 1 && reply[0] != 2, Repeated: reply[0] > 0, Returned: reply[0] == 2}
-	for n := reply[2:]; len(n) > 0; n = n[5:] {
+	last := len(reply) - 1
+	if !a.Repeated {
+		a.Created = reply[last]
+	}
+	for n := reply[2:last]; len(n) > 0; n = n[5:] {
 		a.Limits = append(a.Limits, Decision{Allowed: n[0] == 1, Remaining: n[1], Retry: n[2], Reset: n[3], At: n[4]})
 	}
 	return a, nil

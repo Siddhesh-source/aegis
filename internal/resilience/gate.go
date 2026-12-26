@@ -127,7 +127,7 @@ func (g *Gate) call(ctx context.Context, namespace string, f func(context.Contex
 	defer cancel()
 	err = f(limited)
 	switch {
-	case err == nil, errors.Is(err, algorithm.ErrInvalid), errors.Is(err, algorithm.ErrConflict):
+	case err == nil, errors.Is(err, algorithm.ErrInvalid), errors.Is(err, algorithm.ErrConflict), errors.Is(err, algorithm.ErrNewKeys):
 		how = answered
 		return err
 	case ctx.Err() != nil:

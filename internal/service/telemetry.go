@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	mathrand "math/rand/v2"
 	"net/http"
@@ -267,6 +268,9 @@ func (o observed) GiveBack(ctx context.Context, r algorithm.Request, a algorithm
 
 func (o observed) done(ctx context.Context, operation string, start time.Time, err error) {
 	// An invalid request is the fault of the caller, not of the backend.
+	if errors.Is(err, algorithm.ErrNewKeys) {
+		err = nil // it has answered
+	}
 	why := explain(context.Background(), err)
 	s := step{o.name, operation, start, time.Now(), why != nil && why.Code == Unavailable}
 	o.tel.backend.WithLabelValues(o.name, operation).Observe(s.end.Sub(start).Seconds())

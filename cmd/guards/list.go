@@ -210,4 +210,10 @@ var guards = []guard{
 		"d.Reason = Unavailable", "d.Reason = QuotaExceeded", "TestFailureModes", ""},
 	{"what counted is given back when a failure mode refuses", decisionFile,
 		"e.fallBack(&d, counted, parts)\n\t}\n\tif !d.Allowed {", "e.fallBack(&d, counted, parts)\n\t}\n\tif !d.Allowed && !d.Degraded {", "TestHalfAnOutage", ""},
+	{"Redis creates nothing over the budget", luaFiles + "decide.lua",
+		"created > 0 and ARGV[3] == '0'", "false", "TestNewKeys", ""},
+	{"PostgreSQL creates nothing over the budget", "internal/algorithm/postgres.sql",
+		"IF NOT may AND NOT", "IF false AND NOT", "TestNewKeys", ""},
+	{"a refusal leaves nothing in PostgreSQL", "internal/algorithm/postgres.sql",
+		"DELETE FROM seki.state s WHERE s.key = ANY (keys) AND s.dies <= now;", "PERFORM seki.forget_1(keys, now);", "TestNewKeys", ""},
 }

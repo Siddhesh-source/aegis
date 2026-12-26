@@ -261,11 +261,11 @@ END $$;
 -- and reply are those of decide.lua. memo is the key of the record, or empty.
 -- test_now replaces the clock in a replay; servers pass null.
 CREATE OR REPLACE FUNCTION seki.decide_1(
-  asked text, cost bigint, memo text, keys text[], kinds text[], args bigint[], sizes int[], test_now bigint) RETURNS bigint[]
+  asked text, cost bigint, memo text, keys text[], kinds text[], args bigint[], sizes int[], may boolean, test_now bigint) RETURNS bigint[]
 LANGUAGE plpgsql AS $$
 DECLARE
   now bigint; answer bigint[]; own bigint[]; skip int; held record; j record; old record;
-  agreed boolean := true;
+  agreed boolean := true; before bigint; repeated boolean := false; created bigint := 0;
 BEGIN
   IF test_now IS NULL THEN PERFORM seki.strict_1(); END IF;
   IF memo <> '' THEN
@@ -274,6 +274,14 @@ BEGIN
       EXIT WHEN FOUND;
       INSERT INTO seki.record VALUES (memo, asked, '{}', 0) ON CONFLICT DO NOTHING;
     END LOOP;
+  END IF;
+  -- Before anything is locked, because that creates what is missing.
+  before := coalesce(test_now, (extract(epoch FROM clock_timestamp()) * 1000000)::bigint);
+  IF memo <> '' THEN repeated := old.dies > before; END IF;
+  IF NOT may AND NOT repeated
+     AND (SELECT count(*) FROM seki.state s WHERE s.key = ANY (keys) AND s.dies > before) < (SELECT count(DISTINCT u) FROM unnest(keys) u) THEN
+    DELETE FROM seki.record r WHERE r.key = memo;
+    RETURN ARRAY[-3::bigint];
   END IF;
   PERFORM seki.lock_1(keys);
   -- Only now: waiting for a lock takes time.
@@ -298,6 +306,7 @@ BEGIN
       IF j.fits IS NULL THEN RETURN ARRAY[-1::bigint, i, j.at]; END IF;
       agreed := agreed AND j.fits;
       IF counts = 0 THEN
+        created := created + (held.dies <= now)::int;
         answer := answer || ARRAY[j.fits::int::bigint, j.remaining, j.retry, j.reset, j.at];
       ELSE
         UPDATE seki.state s SET numbers = j.after, dies = now + seki.up_1(j.after_reset, 1000) * 1000 + 1000000 WHERE s.key = keys[i];
@@ -305,8 +314,13 @@ BEGIN
       END IF;
     END LOOP;
   END LOOP;
-  IF NOT agreed THEN PERFORM seki.forget_1(keys, now); END IF;
+  IF NOT agreed THEN
+    -- A refusal leaves nothing behind, and a clock that goes back revives nothing.
+    DELETE FROM seki.state s WHERE s.key = ANY (keys) AND s.dies <= now;
+    created := 0;
+  END IF;
   answer[2] := agreed::int;
+  answer := answer || created;
   IF memo <> '' THEN
     UPDATE seki.record r SET asks = asked, reply = ARRAY[1::bigint] || answer[2:], dies = now + 60000000 WHERE r.key = memo;
   END IF;
