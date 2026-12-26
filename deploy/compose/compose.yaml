@@ -1,0 +1,83 @@
+# Seki with everything around it, to try it on one machine. The guide is in
+# docs/GUIDE.md. The secrets here are known to everybody, so all ports are only
+# open on this machine.
+name: seki
+
+services:
+  redis:
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+    command: redis-server --save '' --maxmemory 256mb --maxmemory-policy noeviction
+    healthcheck: {test: redis-cli ping, interval: 1s, retries: 30}
+
+  postgres:
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment: {POSTGRES_PASSWORD: everybody-knows-this, POSTGRES_DB: seki}
+    volumes: [policies:/var/lib/postgresql]
+    healthcheck: {test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 60}
+
+  install:
+    image: seki
+    build: &build {context: ../.., dockerfile: deploy/docker/Dockerfile}
+    command: -config /etc/seki/seki.json install
+    volumes: [&config ./seki:/etc/seki:ro]
+    depends_on: {postgres: {condition: service_healthy}}
+
+  seki:
+    image: seki
+    build: *build
+    volumes: [*config, snapshots:/var/lib/seki]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 2
+    mem_limit: 512m
+    stop_grace_period: 15s
+    restart: on-failure
+    depends_on: {redis: {condition: service_healthy}, install: {condition: service_completed_successfully}}
+
+  # docker compose run --rm sekictl -reason "the first limits" apply /etc/seki/shop.json
+  sekictl:
+    image: seki
+    profiles: [tools]
+    entrypoint: [/usr/local/bin/sekictl, -server, "http://seki:8443"]
+    environment: {SEKI_TOKEN: everybody-knows-this-operator}
+    volumes: [*config]
+
+  # docker compose --profile monitoring up -d: dashboards on localhost:3000,
+  # alarms on localhost:9093. They need the policies in seki/probe.json.
+  probe:
+    image: seki
+    profiles: [monitoring]
+    entrypoint: [/usr/local/bin/seki-probe, -plaintext, -address, "seki:8081", -limit, "20", -every, 10s]
+    environment: {SEKI_TOKEN: seki_example_probe}
+    restart: on-failure
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: [monitoring]
+    volumes:
+      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - ../helm/seki/files/alarms.yaml:/etc/prometheus/alarms.yaml:ro
+    ports: ["127.0.0.1:9090:9090"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    profiles: [monitoring]
+    volumes: [./monitoring/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:9093:9093"]
+
+  grafana:
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    profiles: [monitoring]
+    environment: {GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer, GF_AUTH_DISABLE_LOGIN_FORM: "true"}
+    volumes:
+      - ./monitoring/grafana.yaml:/etc/grafana/provisioning/datasources/seki.yaml:ro
+      - ./monitoring/dashboards.yaml:/etc/grafana/provisioning/dashboards/seki.yaml:ro
+      - ../grafana:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  policies:
+  snapshots:

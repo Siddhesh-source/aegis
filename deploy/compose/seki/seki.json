@@ -1,0 +1,9 @@
+{
+  "listen": {"admin": ":9090"},
+  "plaintext": true,
+  "redis": {"addresses": ["redis:6379"], "pool": 32},
+  "key_secret_file": "key",
+  "clients": "clients.json",
+  "control": {"dsn_file": "dsn", "snapshots": "/var/lib/seki", "name": "seki", "listen": ":8443", "operators": "operators.json"},
+  "drain": "1s"
+}
