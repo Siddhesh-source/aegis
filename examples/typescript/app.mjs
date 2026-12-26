@@ -10,7 +10,7 @@ const client = new Client(process.env.SEKI_URL ?? "http://127.0.0.1:8080", { // 
 
 createServer(async (request, response) => {
   try {
-    const user = new URL(request.url, "http://localhost").searchParams.get("user") ?? "";
+    const user = new URL(request.url, "http://localhost").searchParams.get("user") || "guest";
     const decision = await client.decide({ descriptors: { tenant: "large", user, endpoint: "login" } });
     if (decision.allowed) {
       response.end("welcome\n");

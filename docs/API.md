@@ -149,7 +149,7 @@ It answers `429` for a used-up quota only, and `503` if the failure mode is `clo
 Go, Java, Python and TypeScript, with the same behaviour and one shared set of contract tests:
 
 - typed requests, reused connections, deadlines, cancellation;
-- all three failure modes when no node can be reached;
+- all three failure modes when no node can be reached, for the client or for one request;
 - at most one repetition, and only with a request ID;
 - after 5 calls in a row without an answer, the fallback decides at once. Each second, one call tries again;
 - a decision is always returned; it says if it is `degraded`. Only a misuse of the API raises an error.

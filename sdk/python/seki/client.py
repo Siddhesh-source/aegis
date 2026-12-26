@@ -75,7 +75,7 @@ class Client:
         try:
             return _decision(self._ask("/v1/decisions", request._json(), bool(request.request_id)))
         except _NoDecision:
-            return self._fallback.decide(request)
+            return (request.fallback or self._fallback).decide(request)
 
     def decide_batch(self, requests: Sequence[Request]) -> list[Decision | SekiError]:
         """Makes up to 100 decisions in one call. Each stands for itself: a
@@ -84,7 +84,7 @@ class Client:
         try:
             results = self._ask("/v1/decisions:batch", {"items": [r._json() for r in requests]}, safe)["results"]
         except _NoDecision:
-            return [self._fallback.decide(r) for r in requests]
+            return [(r.fallback or self._fallback).decide(r) for r in requests]
         out: list[Decision | SekiError] = []
         for request, result in zip(requests, results, strict=True):
             error = result.get("error")
@@ -93,7 +93,7 @@ class Client:
             elif error["code"] in _MISUSE:
                 out.append(SekiError(error["code"], error["message"]))
             else:
-                out.append(self._fallback.decide(request))
+                out.append((request.fallback or self._fallback).decide(request))
         return out
 
     def _ask(self, path: str, body: Any, safe: bool) -> Any:

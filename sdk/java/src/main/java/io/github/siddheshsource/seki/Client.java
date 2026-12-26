@@ -112,7 +112,7 @@ public final class Client {
       boolean safe = !request.requestId().isEmpty();
       return Json.decision(ask("/v1/decisions", Json.of(request), safe));
     } catch (NoDecision e) {
-      return fallback.decide(request);
+      return without(request);
     }
   }
 
@@ -137,10 +137,14 @@ public final class Client {
       } else if (r.get("error") instanceof JsonObject e && MISUSE.contains(Json.text(e, "code"))) {
         out.add(new Result(null, new SekiException(Json.text(e, "code"), Json.text(e, "message"))));
       } else {
-        out.add(new Result(fallback.decide(requests.get(i)), null));
+        out.add(new Result(without(requests.get(i)), null));
       }
     }
     return out;
+  }
+
+  private Decision without(Request request) {
+    return (request.fallback() == null ? fallback : request.fallback()).decide(request);
   }
 
   /** Has no stack trace: it is caught here, and there can be many while a node is away. */

@@ -4,7 +4,8 @@ import { createInterface } from "node:readline";
 import { Client, SekiError, closed, local, open } from "@siddhesh-source/seki";
 
 const clients = new Map();
-const request = (q) => ({ descriptors: q.descriptors, cost: q.cost, requestId: q.request_id, namespace: q.namespace });
+const own = { open, closed, local: local(2, 3_600_000) };
+const request = (asked) => (q) => ({ fallback: own[asked.own], descriptors: q.descriptors, cost: q.cost, requestId: q.request_id, namespace: q.namespace });
 
 function answer(d) {
   if (d instanceof SekiError) return { error: { code: d.code, message: d.message } };
@@ -22,7 +23,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   const client = clients.get(name);
   let out;
   try {
-    out = q.items ? { results: (await client.decideBatch(q.items.map(request))).map(answer) } : answer(await client.decide(request(q.request)));
+    out = q.items ? { results: (await client.decideBatch(q.items.map(request(q)))).map(answer) } : answer(await client.decide(request(q)(q.request)));
   } catch (e) {
     if (!(e instanceof SekiError)) throw e;
     out = answer(e);

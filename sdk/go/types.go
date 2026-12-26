@@ -7,7 +7,15 @@ type Request struct {
 	ID          string // makes it safe to ask again, so only then the client does
 	Namespace   string // only if the credential is good for several
 	Descriptors map[string]string
-	Cost        int64 // 1 if not set
+	Cost        int64    // 1 if not set
+	Fallback    Fallback // instead of the one of the client
+}
+
+func (r Request) check() error {
+	if r.Fallback.mode == "" {
+		return nil
+	}
+	return r.Fallback.check()
 }
 
 // Decision is the answer. The numbers are those of the limit that decides.

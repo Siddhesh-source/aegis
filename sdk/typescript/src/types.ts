@@ -1,3 +1,5 @@
+import type { Fallback } from "./fallback.js";
+
 /** The reason of a decision by the fallback. */
 export const NO_NODE = "NO_NODE";
 
@@ -22,6 +24,8 @@ export interface Request {
   readonly requestId?: string;
   /** Only if the credential is good for several. */
   readonly namespace?: string;
+  /** Instead of the one of the client. */
+  readonly fallback?: Fallback;
 }
 
 /** What one policy says. */

@@ -68,7 +68,7 @@ export class Client {
     try {
       return decision((await this.#ask("/v1/decisions", body(request), !!request.requestId, signal)) as Answer);
     } catch (e) {
-      if (e instanceof NoDecision) return this.#options.fallback(request);
+      if (e instanceof NoDecision) return (request.fallback ?? this.#options.fallback)(request);
       throw e;
     }
   }
@@ -89,7 +89,7 @@ export class Client {
     return requests.map((request, i) => {
       const { decision: d, error } = results[i] ?? {};
       if (d) return decision(d);
-      return error && misuse.has(error.code) ? new SekiError(error.code, error.message) : this.#options.fallback(request);
+      return error && misuse.has(error.code) ? new SekiError(error.code, error.message) : (request.fallback ?? this.#options.fallback)(request);
     });
   }
 
