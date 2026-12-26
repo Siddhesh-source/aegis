@@ -1,5 +1,8 @@
 // Command sekictl manages the policies of a namespace.
 //
+//	sekictl [flags] validate FILE    say what is wrong with policies
+//	sekictl [flags] plan FILE        show what they would change
+//	sekictl [flags] apply FILE       save them as a version and activate it, or try it with -shadow or -by
 //	sekictl [flags] canary           move the trial to another -share
 //	sekictl [flags] activate         make the trial the active version
 //	sekictl [flags] withdraw         end the trial
@@ -29,6 +32,7 @@ import (
 	"time"
 
 	"github.com/Siddhesh-source/seki/internal/control"
+	"github.com/Siddhesh-source/seki/internal/policy"
 )
 
 func main() {
@@ -78,13 +82,22 @@ func run(ctx context.Context, args []string, token string, out io.Writer) error 
 	}
 	command, rest := f.Arg(0), f.Args()
 	switch command {
+	case "validate", "plan", "apply":
+		if len(rest) != 2 {
+			return fmt.Errorf("%s needs one file, after all flags", command)
+		}
+		document, err := os.ReadFile(rest[1])
+		if err != nil {
+			return err
+		}
+		return t.file(ctx, command, document)
 	case control.Canary, control.Activate, control.Withdraw, control.Rollback, "status", "audit":
 		if len(rest) != 1 || t.namespace == "" {
 			return fmt.Errorf("%s needs -namespace, and nothing after it", command)
 		}
 		return t.manage(ctx, command)
 	}
-	return errors.New("needs a command: canary, activate, withdraw, rollback, status or audit")
+	return errors.New("needs a command: validate, plan, apply, canary, activate, withdraw, rollback, status or audit")
 }
 
 // call sends a request and reads the answer into a value.
@@ -187,4 +200,63 @@ func (t *tool) show(s control.Status) error {
 		fmt.Fprintf(w, "%s\trevision %d\t%s\t%s\t\n", n.Name, n.Revision, word, n.Problem)
 	}
 	return w.Flush()
+}
+
+// file does what needs a document. The namespace is the one in it.
+func (t *tool) file(ctx context.Context, command string, document []byte) error {
+	set, err := policy.Parse(bytes.NewReader(document))
+	if err != nil {
+		return err
+	}
+	t.namespace = set.Namespace
+	var checked struct {
+		Valid    bool
+		Problems []policy.Problem
+	}
+	if err := t.call(ctx, http.MethodPost, "/v1/policies:validate", json.RawMessage(document), &checked); err != nil {
+		return err
+	}
+	for _, p := range checked.Problems {
+		fmt.Fprintf(t.out, "%s: %s: %s\n", cmp.Or(p.Policy, set.Namespace), p.Code, p.Text)
+	}
+	if !checked.Valid {
+		return errors.New("the policies are not valid")
+	}
+	if command == "validate" {
+		fmt.Fprintf(t.out, "%s: %d policies are valid\n", set.Namespace, len(set.Policies))
+		return nil
+	}
+	s, err := t.status(ctx)
+	if err != nil {
+		return err
+	}
+	if command == "plan" {
+		return t.plan(ctx, s.State, set)
+	}
+	saved, err := t.change(ctx, control.Asked{Action: control.Save, Replaces: s.Revision, Policies: document})
+	if err != nil {
+		return err
+	}
+	_, err = t.change(ctx, t.trial(saved.Latest, saved.Revision))
+	return err
+}
+
+// plan compares policies with the active ones, by their ID.
+func (t *tool) plan(ctx context.Context, s control.State, next *policy.Set) error {
+	now := &policy.Set{}
+	if s.Active != 0 {
+		if err := t.call(ctx, http.MethodGet, fmt.Sprintf("/v1/versions/%d?namespace=%s", s.Active, url.QueryEscape(t.namespace)), nil, now); err != nil {
+			return err
+		}
+	}
+	lines := differences(now, next)
+	word := "no difference"
+	if len(lines) > 0 {
+		word = "different"
+	}
+	for _, l := range lines {
+		fmt.Fprintln(t.out, l)
+	}
+	fmt.Fprintf(t.out, "%s: %s from version %d\n", t.namespace, word, s.Active)
+	return nil
 }
