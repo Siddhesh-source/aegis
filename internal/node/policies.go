@@ -106,6 +106,7 @@ func (n *Node) follow(ctx, work context.Context, c *Config, svc *service.Service
 			return func() {
 				running[s.Namespace] = r.Engine
 				svc.SetRelease(s.Namespace, r)
+				n.tel.Revision(s.Namespace, s.Revision)
 			}, nil
 		}}
 	if err := f.Start(ctx); err != nil {

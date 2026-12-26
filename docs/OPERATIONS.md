@@ -35,11 +35,11 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 | `seki_decision_seconds` | interface, outcome |
 | `seki_running_decisions` | |
 | `seki_backend_seconds`, `seki_backend_errors_total` | backend, operation |
-| `seki_backend_away`, `seki_backend_waiting` | backend |
+| `seki_backend_away`, `seki_backend_waiting`, `seki_backend_memory_ratio` | backend |
 | `seki_new_keys_total` | namespace |
 | `seki_hot_requests_total` | namespace, policy |
 | `seki_lease_requests_total` | namespace, operation, outcome |
-| `seki_policy_version`, `seki_policy_age_seconds` | namespace |
+| `seki_policy_revision`, `seki_policy_age_seconds` | namespace, none |
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
 | `seki_adaptive_share` | namespace, policy |
 
