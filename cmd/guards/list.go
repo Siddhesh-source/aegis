@@ -226,4 +226,6 @@ var guards = []guard{
 		"take(&t.running, 1, t.most,", "take(&t.running, 1, 1<<40,", "TestShareOfANode", nodeTests},
 	{"a full node refuses before it does any work", "internal/service/shed.go",
 		"if s.running.Load() < s.most {", "if true {", "TestFullNodeRefusesAtTheDoor", ""},
+	{"the check opens all connections", "internal/storage/redis.go",
+		"range c.Options().PoolSize", "range 1", "TestCheckOpensAllConnections", ""},
 }
