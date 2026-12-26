@@ -262,4 +262,8 @@ var guards = []guard{
 		"if !safe {", "if !safe && c == nil {", "TestRepetition", "./sdk/go"},
 	{"a client says that a fallback decided", "sdk/go/fallback.go",
 		"Reason: NoNode, Degraded: true", "Reason: NoNode", "TestAllNodesGone", "./sdk/go"},
+	{"a forged address changes nothing", "sdk/go/limit/address.go",
+		"if !ours(at) {", "if !ours(at) && len(trusted) > 99 {", "TestAddress", "./sdk/go/limit"},
+	{"a refusal is never cached", "sdk/go/limit/http.go",
+		`w.Header().Set("Cache-Control", "no-store")`, "", "TestAnswers", "./sdk/go/limit"},
 }
