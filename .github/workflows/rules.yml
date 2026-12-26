@@ -1,0 +1,44 @@
+name: Rules
+
+# Quick, and on every pull request. Slices of a ticket get only this.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: the title is checked
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Documents, requirements, targets and results
+        run: go run ./cmd/repocheck
+      - name: Commit messages and regressions
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          FROM: ${{ github.head_ref }}
+        run: |
+          go run ./cmd/repocheck commits "$BASE..$HEAD"
+          go run ./cmd/repocheck size "$BASE...$HEAD" "$FROM"
+          go run ./cmd/repocheck regressions "$BASE"
+      - name: Pull request title, text and branches
+        env:
+          FROM: ${{ github.head_ref }}
+          INTO: ${{ github.base_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          TEXT: ${{ github.event.pull_request.body }}
+        run: printf '%s\n\n%s\n' "$TITLE" "$TEXT" | go run ./cmd/repocheck proposal "$FROM" "$INTO"

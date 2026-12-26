@@ -1,10 +1,12 @@
 name: CI
 
-# Only on pull requests. A branch must be up to date with main before it is
-# merged, so main never holds code that has not passed here.
+# Only on pull requests into main. A branch must be up to date with main before
+# it is merged, so main never holds code that has not passed here. A pull
+# request that is moved to main has none of these checks, and so it cannot be
+# merged, until its next push.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited] # edited: the title is checked
+    branches: [main]
 
 permissions:
   contents: read
@@ -14,34 +16,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rules:
-    name: Rules
+  # Documents and results cannot break a test. The rules check them.
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.look.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Documents, requirements, targets and results
-        run: go run ./cmd/repocheck
-      - name: Commit messages and regressions
+      - id: look
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          go run ./cmd/repocheck commits "$BASE..$HEAD"
-          go run ./cmd/repocheck regressions "$BASE"
-      - name: Pull request title and text
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-          TEXT: ${{ github.event.pull_request.body }}
-        run: printf '%s\n\n%s\n' "$TITLE" "$TEXT" | go run ./cmd/repocheck message
+          files=$(git diff --name-only "$BASE...$HEAD" -- . ':!*.md' ':!bench/results')
+          echo "code=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   test:
     name: Test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # also if nobody could tell
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -60,6 +57,8 @@ jobs:
 
   guard-parts:
     name: Guards ${{ matrix.part }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # also if nobody could tell
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -79,14 +78,16 @@ jobs:
   # it always runs.
   guards:
     name: Guards
-    needs: guard-parts
+    needs: [changes, guard-parts]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test '${{ needs.guard-parts.result }}' = success
+      - run: test '${{ needs.guard-parts.result }}' = success || test '${{ needs.changes.outputs.code }}' = false
 
   lint:
     name: Lint
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # also if nobody could tell
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +102,8 @@ jobs:
 
   vulnerabilities:
     name: Vulnerabilities
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # also if nobody could tell
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
