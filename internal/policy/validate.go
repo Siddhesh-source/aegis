@@ -59,6 +59,7 @@ type rule struct {
 	names      []string          // of match, sorted
 	credential string
 	limit      algorithm.Limit
+	local      algorithm.Limit // for one node without its backend, in mode local
 	exempt     bool
 }
 
@@ -215,6 +216,10 @@ func (s *Set) rules(p *Policy, bad func(string, string, ...any)) []rule {
 				bad("BAD_LIMIT", "%v", err)
 			} else if p.Profile == Strict && c.limit.Kind == algorithm.SlidingLog && c.limit.Count > algorithm.MaxLogSQL {
 				bad("BAD_LIMIT", "a strict log holds at most %d requests; use %s or %s", algorithm.MaxLogSQL, algorithm.GCRA, algorithm.SlidingCounter)
+			} else if share := p.OnFailure.Share; p.OnFailure.Mode == "local" && p.Profile != Strict && share > 0 && share <= 1 {
+				if c.local, err = c.limit.Share(share); err != nil {
+					bad("BAD_LIMIT", "the local share: %v", err)
+				}
 			}
 		}
 		out = append(out, c)

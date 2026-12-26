@@ -9,6 +9,9 @@ const (
 	serviceFile = "internal/service/service.go"
 	clientsFile = "internal/service/clients.go"
 	nodeTests   = "./internal/node"
+
+	gateFile     = "internal/resilience/gate.go"
+	decisionFile = "internal/decision/decision.go"
 )
 
 var guards = []guard{
@@ -148,7 +151,7 @@ var guards = []guard{
 	{"decisions under way are limited", serviceFile,
 		"s.running.Add(int64(n)) > s.most", "s.running.Add(int64(n)) < 0", "TestNoDecision", nodeTests},
 	{"a broken backend is not a decision", serviceFile,
-		"out := Outcome{d, explain(ctx, err)}", "out := Outcome{d, nil}\n\t_ = err", "TestNoDecision", nodeTests},
+		"out := Outcome{d, explain(ctx, err)}", "out := Outcome{d, nil}\n\t_ = err", "TestContract", nodeTests},
 	{"a wait is rounded up", serviceFile,
 		"(d + time.Millisecond - 1) / time.Millisecond", "d / time.Millisecond", "TestDecidingLimit", ""},
 	{"a token has to be right", clientsFile,
@@ -183,4 +186,28 @@ var guards = []guard{
 		"n.ready.Store(false)", "_ = 0", "TestHealth", ""},
 	{"one violation in any run counts", repoFile,
 		`t.Kind == "max" && t.Value == 0`, "false", "TestEvidenceIsEnforced", ""},
+	{"a flood does not count as an outage", gateFile,
+		"g.last.Before(since)", "!since.IsZero()", "TestFloodIsNotAnOutage", ""},
+	{"callers behind a hanging backend get the failure mode", gateFile,
+		"g.last.Before(since)", "since.IsZero()", "TestHangingBackend", ""},
+	{"a backend that is away is not called", gateFile,
+		"g.testing || time.Now().Before(g.until)", "g.testing", "TestHangingBackend", ""},
+	{"one call tests a backend that was away", gateFile,
+		"g.testing || time.Now().Before(g.until)", "time.Now().Before(g.until)", "TestReturn", ""},
+	{"nodes return at different moments", gateFile,
+		"g.pause/2 + rand.N(g.pause/2+1)", "g.pause/2 + rand.N(g.pause/2+1)*0", "TestNodesReturnApart", ""},
+	{"namespaces take turns at a backend", gateFile,
+		"g.turns = append(g.turns, namespace)\n\t\t} else {", "g.turns = append([]string{namespace}, g.turns...)\n\t\t} else {", "TestNamespacesTakeTurns", ""},
+	{"a caller that leaves is no failure of the backend", gateFile,
+		"case ctx.Err() != nil:\n\t\treturn err", "case false:\n\t\treturn err", "TestCallersThatLeave", ""},
+	{"local memory is bounded", "internal/resilience/local.go",
+		"len(l.states)+fresh <= l.most", "true", "TestLocalIsBounded", ""},
+	{"a strict policy never decides alone", decisionFile,
+		"case c.Policy.Profile == policy.Strict:", "case false:", "TestStrictStaysClosed", ""},
+	{"a closed policy refuses without its backend", decisionFile,
+		"d.Allowed = d.Allowed && l.Allowed\n", "", "TestFailureModes", ""},
+	{"a used-up quota and a broken backend have different reasons", decisionFile,
+		"d.Reason = Unavailable", "d.Reason = QuotaExceeded", "TestFailureModes", ""},
+	{"what counted is given back when a failure mode refuses", decisionFile,
+		"e.fallBack(&d, counted, parts)\n\t}\n\tif !d.Allowed {", "e.fallBack(&d, counted, parts)\n\t}\n\tif !d.Allowed && !d.Degraded {", "TestHalfAnOutage", ""},
 }

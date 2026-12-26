@@ -137,7 +137,8 @@ All three only ever lower what a caller may use. None can lift the global cap.
 ## 9. Staying up
 
 - Every call has a deadline. Every queue, pool, cache and goroutine group has a size.
-- The breaker opens after repeated failures and tests with single calls after a random pause.
+- The breaker opens after 20 failures in a row and tests with single calls after a random pause of at most 1 s, later at most 4 s.
+- Namespaces take turns at a backend. One with many calls cannot keep another waiting.
 - When full, a node answers `OVERLOADED` at once. A late answer is useless to a rate limiter.
 - On shutdown: stop being ready, finish what runs, return leases, exit.
 - **Losing Redis does not make a node unready.** Otherwise all nodes would leave the load balancer together.

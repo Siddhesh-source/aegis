@@ -24,6 +24,7 @@ REST and gRPC offer the same operations. [`api/openapi.yaml`](../api/openapi.yam
   "retry_after_ms": 2400,
   "policy_id": "login-limit",
   "reason": "QUOTA_EXCEEDED",
+  "degraded": false,
   "limits": [
     {"policy_id": "tenant-minute", "allowed": true,  "limit": 10000, "remaining": 2500, "retry_after_ms": 0, "reset_after_ms": 45000},
     {"policy_id": "login-limit",   "allowed": false, "limit": 100,   "remaining": 0,    "retry_after_ms": 2400, "reset_after_ms": 60000}
@@ -31,7 +32,7 @@ REST and gRPC offer the same operations. [`api/openapi.yaml`](../api/openapi.yam
 }
 ```
 
-`policy_version` (T6) and `degraded` (T5) will join them. `namespace` is needed only if the credential is good for several. `cost` is 1 if it is not there; an explicit 0 is an error.
+`degraded` says that a backend was away for at least one limit; the limit in question has it too. `policy_version` (T6) will join them. `namespace` is needed only if the credential is good for several. `cost` is 1 if it is not there; an explicit 0 is an error.
 
 The top level describes the limit that decides: when refused, the one with the longest wait; when allowed, the one with the least left relative to its limit.
 
@@ -43,7 +44,7 @@ The top level describes the limit that decides: when refused, the one with the l
 | `EXEMPT`, `NO_POLICY` | Yes | Nothing counted |
 | `QUOTA_EXCEEDED` | No | The caller used it up |
 | `CARDINALITY_LIMIT` (T5) | No | Too many new keys in this namespace |
-| `BACKEND_UNAVAILABLE` (T5) | By failure mode | `degraded` is true |
+| `BACKEND_UNAVAILABLE` | By failure mode | `degraded` is true. The request may have counted |
 | `POLICY_STALE` (T6) | By failure mode | `degraded` is true |
 
 | Error | HTTP | gRPC | Meaning |
@@ -53,11 +54,13 @@ The top level describes the limit that decides: when refused, the one with the l
 | `FORBIDDEN` | 403 | `PERMISSION_DENIED` | Not your namespace. One that does not exist looks the same |
 | `REQUEST_ID_CONFLICT` | 409 | `ALREADY_EXISTS` | The ID was used for something else |
 | `DEADLINE_EXCEEDED` | 504 | `DEADLINE_EXCEEDED` | The caller stopped waiting, or a batch ran out of time |
-| `OVERLOADED` | 503 | `RESOURCE_EXHAUSTED` | Too many decisions under way. Nothing counted |
-| `UNAVAILABLE` | 503 | `UNAVAILABLE` | A backend did not answer. The request may have counted |
+| `OVERLOADED` | 503 | `RESOURCE_EXHAUSTED` | Too many decisions under way, or waiting for a backend. Never a failure mode: a flood must not open a policy |
+| `UNAVAILABLE` | 503 | `UNAVAILABLE` | The time of a batch ended while a backend was asked. The request may have counted |
 | `INTERNAL` | 500 | `INTERNAL` | A bug |
 
-An error means that there is **no decision**. Until T5 brings the failure modes, that is also the answer when the backend is away.
+An error means that there is **no decision**. A backend that is away is no error: the failure mode of each policy decides, and the answer is `degraded`.
+
+**Two things at once:** if one limit is used up and another cannot be asked, the reason is `QUOTA_EXCEEDED` and `degraded` is true. `remaining` of a degraded limit is 0 if nobody knows it. In mode `local`, the numbers are those of one node.
 
 REST errors are `application/problem+json` with `code` and `correlation_id`. gRPC errors carry a `google.rpc.ErrorInfo` with the code as `reason` and the domain `seki`. A gRPC message above 1 MiB is refused by gRPC itself, without that.
 

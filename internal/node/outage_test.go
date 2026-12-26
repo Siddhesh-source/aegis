@@ -1,0 +1,88 @@
+package node_test
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Siddhesh-source/seki/internal/testenv"
+)
+
+// Scenario A05: Redis is gone, frozen, slow or cut off while requests come in.
+// Every answer comes in time and follows the failure mode of its policy.
+func TestOutageUnderLoad(t *testing.T) {
+	b := testenv.Redis(t)
+	s := prepare(t, b.Addr)
+	policies := make([]string, 0, 3)
+	for id, mode := range map[string]string{"open": `{"mode":"open"}`, "closed": `{"mode":"closed"}`, "local": `{"mode":"local","share":0.5}`} {
+		policies = append(policies, fmt.Sprintf(`{"id":%q,"match":{%q:"*"},"algorithm":{"type":"gcra","limit":40,"window":"24h","burst":40},
+			"profile":"standard","accounting":"atomic","on_failure":%s}`, id, id, mode))
+	}
+	s.write("shop.json", []byte(`{"namespace":"shop","policies":[`+strings.Join(policies, ",")+`]}`))
+	const timeout, most = 100 * time.Millisecond, 400 * time.Millisecond // of a test machine with other work
+	s.config["redis"].(object)["timeout"] = timeout.String()
+	token := s.one()
+	n := s.running()
+	over := []asker{overREST(t, n, nil), overGRPC(t, n, nil)}
+
+	for name, f := range map[string]struct{ start, end func() }{
+		"cut off": {func() { b.Cut(t) }, func() { b.Join(t) }},
+		"frozen":  {func() { b.Freeze(t) }, func() { b.Thaw(t) }},
+		"slow":    {func() { b.Slow(t, time.Second) }, func() { b.Slow(t, 0) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.start()
+			var mu sync.Mutex
+			allowed := map[string]int{}
+			var wg sync.WaitGroup
+			for w := range 30 {
+				mode := []string{"open", "closed", "local"}[w%3]
+				wg.Go(func() {
+					for range 20 {
+						start := time.Now()
+						d, err := over[w/3%2].decide(t.Context(), token, question{Descriptors: map[string]string{mode: name}})
+						if took := time.Since(start); took > most {
+							t.Errorf("%s: answered after %v", mode, took)
+						}
+						if err != nil || d.Error != "" || !d.Degraded || d.Reason != "BACKEND_UNAVAILABLE" || d.Policy != mode {
+							t.Errorf("%s: got %+v %v", mode, d, err)
+							return
+						}
+						if d.Allowed {
+							mu.Lock()
+							allowed[mode]++
+							mu.Unlock()
+						}
+					}
+				})
+			}
+			wg.Wait()
+			if allowed["open"] != 200 || allowed["closed"] != 0 || allowed["local"] != 20 {
+				t.Errorf("allowed %v of 200 each, want all, none and 20", allowed)
+			}
+			if m := metrics(t, n); !strings.Contains(m, `seki_backend_away{backend="redis"} 1`) || !strings.Contains(m, `degraded="true"`) {
+				t.Error("the metrics do not show the outage")
+			}
+			if status, _ := get(t, "http://"+n.Admin+"/readyz"); status != 204 {
+				t.Errorf("not ready (%d): all nodes would leave the load balancer together", status)
+			}
+			f.end()
+			end := time.Now()
+			for {
+				d, err := over[0].decide(t.Context(), token, question{Descriptors: map[string]string{"closed": name + " later"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if d.Allowed && !d.Degraded {
+					break
+				}
+				if time.Since(end) > 10*time.Second {
+					t.Fatalf("still degraded 10 s after the end: %+v", d)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
+	}
+}

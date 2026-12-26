@@ -162,7 +162,7 @@ The first version that another service can call.
 
 ## T5: Resilience
 
-Status: **Planned** · Needs: T4 · Issue: [#5](https://github.com/Siddhesh-source/seki/issues/5)
+Status: **In progress** · Needs: T4 · Issue: [#5](https://github.com/Siddhesh-source/seki/issues/5)
 
 Seki breaks, and its callers do not.
 

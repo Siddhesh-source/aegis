@@ -7,7 +7,8 @@ import (
 )
 
 // Model does what a script does, written to be read. It is the reference in
-// tests and never decides for a server. The zero value is an empty state.
+// tests, and counts in a node while its backend is away. The zero value is an
+// empty state.
 type Model struct {
 	expires int64 // when Redis would forget the state
 	used    bool  // there is a state
@@ -65,6 +66,9 @@ func (m *Model) decide(l Limit, cost, now int64, counts bool) (Decision, error) 
 	}
 	return d, nil
 }
+
+// Expired reports whether the state no longer matters.
+func (m *Model) Expired(now int64) bool { return !m.used || now >= m.expires }
 
 func (m *Model) clone() Model {
 	c := *m

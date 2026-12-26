@@ -422,7 +422,7 @@ func TestStopWaitsForRequests(t *testing.T) {
 		if _, err := over.decide(t.Context(), token, question{Descriptors: map[string]string{"tenant": "large"}}); err != nil {
 			t.Fatal(err)
 		}
-		b.Slow(t, time.Second)
+		b.Slow(t, 700*time.Millisecond)
 		answered := make(chan error, 1)
 		go func() {
 			d, err := over.decide(context.WithoutCancel(t.Context()), token, question{Descriptors: map[string]string{"tenant": "large"}})

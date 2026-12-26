@@ -23,6 +23,7 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/service"
 	"github.com/Siddhesh-source/seki/internal/storage"
 )
@@ -45,6 +46,7 @@ type Node struct {
 	admin    *http.Server
 	tel      *service.Telemetry
 	backends []storage.Backend
+	gates    []*resilience.Gate // one for each backend
 	failed   chan error
 	stop     context.CancelFunc // of the work in the background
 }
@@ -142,7 +144,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err != nil {
 			return nil, err
 		}
-		n.backends = append(n.backends, n.tel.Observe("redis", r))
+		n.add("redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout))
 	}
 	if c.Postgres != nil {
 		dsn, err := c.DSN()
@@ -153,7 +155,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err != nil {
 			return nil, err
 		}
-		n.backends = append(n.backends, n.tel.Observe("postgres", p))
+		n.add("postgres", p, c.Postgres.Pool, time.Duration(c.Postgres.Timeout))
 		go n.clean(work, p)
 	}
 	key, err := secret(c.KeySecretFile)
@@ -177,9 +179,28 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if len(problems) > 0 {
 			return nil, fmt.Errorf("%s: %v", path, problems)
 		}
-		engines[set.Namespace] = decision.New(compiled, n.backends...)
+		own := make([]storage.Backend, len(n.backends))
+		for i, b := range n.backends {
+			own[i] = n.gates[i].For(set.Namespace, b)
+		}
+		engines[set.Namespace] = decision.New(compiled, own...)
 	}
 	return engines, nil
+}
+
+// add puts a gate before a backend. It has as many places as the pool has
+// connections, so nobody waits in the pool, where turns are not taken.
+func (n *Node) add(name string, b storage.Backend, pool int, timeout time.Duration) {
+	g := resilience.NewGate(resilience.Options{Timeout: timeout, Places: pool, Failures: 20,
+		Pause: time.Second, MaxPause: 4 * time.Second, Changed: func(away bool) {
+			if away {
+				n.log.Error("backend is away, failure modes decide", "backend", name)
+			} else {
+				n.log.Info("backend is back", "backend", name)
+			}
+		}})
+	n.tel.Gate(name, g)
+	n.backends, n.gates = append(n.backends, n.tel.Observe(name, b)), append(n.gates, g)
 }
 
 // clean removes old rows from PostgreSQL, a few at a time.

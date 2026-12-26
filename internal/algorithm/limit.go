@@ -150,6 +150,24 @@ func (l Limit) validateCost(cost int64) error {
 	return nil
 }
 
+// Share returns the part of a limit that one node may give out alone. A log
+// becomes a sliding counter: it needs little memory and never allows more.
+func (l Limit) Share(share float64) (Limit, error) {
+	l.Count = int64(float64(l.Count) * share)
+	if l.Burst > 0 {
+		if l.Burst = int64(float64(l.Burst) * share); l.Burst == 0 {
+			return l, invalid("this share of the burst is less than one request")
+		}
+	}
+	if l.Count == 0 {
+		return l, invalid("this share of the limit is less than one request")
+	}
+	if l.Kind == SlidingLog {
+		l.Kind = SlidingCounter
+	}
+	return l, l.Validate()
+}
+
 // Tag is the part of a key that says which state fits this limit. While it
 // stays the same, new numbers go on with the old state.
 func (l Limit) Tag() string {

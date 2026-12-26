@@ -47,6 +47,10 @@ message DecideResponse {
   string policy_id = 6;
 
   repeated LimitResult limits = 7;
+
+  // A backend was away for at least one limit, and the failure mode of its
+  // policy was used.
+  bool degraded = 8;
 }
 
 message LimitResult {
@@ -59,6 +63,9 @@ message LimitResult {
   int64 retry_after_ms = 6;
   // Until the limit is as if it had never been used.
   int64 reset_after_ms = 7;
+  // This limit could not be asked. The numbers are those of the failure mode,
+  // and remaining is 0 if nobody knows.
+  bool degraded = 8;
 }
 
 // Treat an unknown reason by the field allowed.
@@ -68,6 +75,7 @@ enum Reason {
   REASON_QUOTA_EXCEEDED = 2;
   REASON_EXEMPT = 3;
   REASON_NO_POLICY = 4;
+  REASON_BACKEND_UNAVAILABLE = 5;
 }
 
 message DecideBatchRequest {

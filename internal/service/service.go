@@ -17,6 +17,7 @@ import (
 	"github.com/Siddhesh-source/seki/internal/algorithm"
 	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/resilience"
 )
 
 // MaxBatch is the largest number of decisions in one batch.
@@ -210,19 +211,22 @@ func explain(ctx context.Context, err error) *Error {
 		return &Error{Conflict, "this request ID was used for something else", err}
 	case ctx.Err() != nil:
 		return &Error{Deadline, "the caller stopped waiting; the request may have counted", err}
+	case errors.Is(err, resilience.ErrBusy):
+		return &Error{Overloaded, "too many decisions wait for a backend", err}
 	}
 	return &Error{Unavailable, "a backend did not answer; the request may have counted", err}
 }
 
 // deciding returns the limit that an answer is about: after a refusal the one
-// with the longest wait, else the one with the least left. It is nil if
-// nothing was counted.
+// with the longest wait, else the one with the least left. A quota that is
+// known to be used up comes before a limit that could not be asked. It is nil
+// if nothing was counted.
 func deciding(d decision.Decision) *decision.Limit {
 	var best *decision.Limit
 	for i := range d.Limits {
 		l := &d.Limits[i]
 		switch {
-		case l.Allowed != d.Allowed:
+		case l.Allowed != d.Allowed, l.Degraded && d.Reason == decision.QuotaExceeded:
 		case best == nil,
 			!d.Allowed && l.Retry > best.Retry,
 			d.Allowed && float64(l.Remaining)/float64(l.Capacity) < float64(best.Remaining)/float64(best.Capacity):

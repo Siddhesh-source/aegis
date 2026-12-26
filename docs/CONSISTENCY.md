@@ -77,7 +77,7 @@ A check timed out. It may or may not have counted.
 |---|---|---|
 | `open` | Allows, and records it | Unlimited traffic |
 | `closed` | Does not allow | Refuses good callers |
-| `local` | Applies a set share in memory | Not a global limit, and never reported as one |
+| `local` | Applies a set share in memory | Not a global limit, and never reported as one. It starts empty: beside what the backend had counted, each node may give out its share |
 
 **Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Seki is broken gets `BACKEND_UNAVAILABLE`.
 
