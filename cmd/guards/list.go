@@ -242,4 +242,8 @@ var guards = []guard{
 		"if c.shadow != 0 {", "if false {", "TestTrials", "./internal/decision"},
 	{"a canary keeps its callers", "internal/decision/release.go",
 		"place < t.Share", "(place+9*t.Share)%10_000 < t.Share", "TestTrials", ""},
+	{"a change of an old revision is a conflict", "internal/control/change.go",
+		"if now.Revision != replaces {", "if false {", "TestConflict", "./internal/control"},
+	{"the history of changes is never edited", "internal/control/schema.sql",
+		"RAISE EXCEPTION 'seki: the history of changes is never edited';", "RETURN NULL;", "TestHistoryStays", "./internal/control"},
 }
