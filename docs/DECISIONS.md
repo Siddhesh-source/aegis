@@ -204,3 +204,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Context:** trials of B07 gave a P99 between 2 and 50 ms for the same code. The machine without load had no stalls. A node that could use all 16 threads burnt about four cores for 11,000 decisions a second, while a node held to one core made more than that. The rest went into threads that wake each other up.
 **Choice:** the node of B06 and B07 has 4 cores, and so has the load rig. Operators are told to set a CPU limit, which Go follows by itself.
 **Cost:** results are for a node of that size, and say so.
+
+### D-034 · The latency target moves to T10, unchanged
+2026-12-26
+**Context:** B07 allows a P99 of 5 ms. The three runs gave 5.8, 1.4 and 13.8 ms, so the median [misses it](../bench/results/B07.json). In a separate recorded run on the same laptop, most slow answers came in the seconds in which its virus scanner was busy, and an editor used more than two cores for part of it. Nothing was recorded beside the accepted runs, so that is a likely cause and not a proven one.
+**Options:** keep T4 open until a quiet machine is there; raise the target; move the target to a later ticket.
+**Choice:** the owner moved B07 to T10. Its value and workload stay. The missed result stays published, and T10, and with it v1, cannot be finished without a passing one.
+**Cost:** T5 to T9 are built on a node whose P99 is not proven. If the cause is in Seki, it is found late.
+**Also open:** D-032 promised the limit of one Redis under three nodes. There is no accepted measurement of it yet.
