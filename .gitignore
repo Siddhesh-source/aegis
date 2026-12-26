@@ -20,6 +20,10 @@ node_modules/
 __pycache__/
 .venv/
 target/
+/sdk/python/build/
+*.egg-info/
+/sdk/typescript/dist/
+*.tgz
 
 # Editors and systems
 .idea/
