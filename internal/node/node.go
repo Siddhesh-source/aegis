@@ -82,11 +82,11 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	}
 	n.tel = service.NewTelemetry(log, to)
 
-	engines, err := n.open(ctx, work, c)
+	releases, err := n.open(ctx, work, c)
 	if err != nil {
 		return nil, err
 	}
-	known := func(namespace string) bool { return engines[namespace] != nil }
+	known := func(namespace string) bool { return releases[namespace] != nil }
 	var svc *service.Service
 	clients := &watched{what: "clients", paths: []string{c.Clients}, use: func(b [][]byte) error {
 		all, err := service.ParseClients(b[0], known)
@@ -94,7 +94,7 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 			return err
 		}
 		if svc == nil {
-			svc = service.New(engines, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
+			svc = service.New(releases, all, n.tel, time.Duration(c.Timeout), c.MaxInFlight, c.Share)
 		} else {
 			svc.SetClients(all)
 		}
@@ -124,8 +124,8 @@ func Start(ctx context.Context, c *Config, log *slog.Logger, traces sdk.SpanExpo
 	return n, nil
 }
 
-// open connects to the backends and builds an engine for each namespace.
-func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.Engine, error) {
+// open connects to the backends and builds a release for each namespace.
+func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.Release, error) {
 	timeout := time.Duration(c.Timeout)
 	if c.Redis != nil {
 		o := storage.RedisOptions{Addrs: c.Redis.Addresses, Master: c.Redis.Master, Cluster: c.Redis.Cluster,
@@ -167,7 +167,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 	if err != nil {
 		return nil, err
 	}
-	engines := map[string]*decision.Engine{}
+	releases := map[string]*decision.Release{}
 	for _, path := range c.Policies {
 		text, err := os.ReadFile(path)
 		if err != nil {
@@ -177,7 +177,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		if engines[set.Namespace] != nil {
+		if releases[set.Namespace] != nil {
 			return nil, fmt.Errorf("%s: the namespace %s has two files", path, set.Namespace)
 		}
 		compiled, problems := policy.Compile(set, decision.Offers(n.backends...), []byte(key))
@@ -188,9 +188,9 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		for i, b := range n.backends {
 			own[i] = n.gates[i].For(set.Namespace, b)
 		}
-		engines[set.Namespace] = decision.New(compiled, own...)
+		releases[set.Namespace] = &decision.Release{Engine: decision.New(compiled, own...)}
 	}
-	return engines, nil
+	return releases, nil
 }
 
 // add puts a gate before a backend. It has as many places as the pool has

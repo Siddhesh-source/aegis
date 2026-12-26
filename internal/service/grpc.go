@@ -142,7 +142,7 @@ func fromGRPC(r *pb.DecideRequest) Question {
 
 func toGRPC(o Outcome) *pb.DecideResponse {
 	d := o.Decision
-	r := &pb.DecideResponse{Allowed: d.Allowed, Reason: reasonOf[d.Reason], Degraded: d.Degraded, Limits: make([]*pb.LimitResult, len(d.Limits))}
+	r := &pb.DecideResponse{PolicyVersion: d.Version, Allowed: d.Allowed, Reason: reasonOf[d.Reason], Degraded: d.Degraded, Limits: make([]*pb.LimitResult, len(d.Limits))}
 	if l := deciding(d); l != nil {
 		r.Limit, r.Remaining, r.RetryAfterMs, r.PolicyId = l.Capacity, l.Remaining, millis(l.Retry), l.Policy
 	}

@@ -51,6 +51,10 @@ message DecideResponse {
   // A backend was away for at least one limit, and the failure mode of its
   // policy was used.
   bool degraded = 8;
+
+  // The version of the policies that decided, for all limits together. 0 if
+  // the policies come from a file.
+  int64 policy_version = 9;
 }
 
 message LimitResult {

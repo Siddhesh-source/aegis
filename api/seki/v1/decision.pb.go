@@ -171,7 +171,10 @@ type DecideResponse struct {
 	Limits       []*LimitResult `protobuf:"bytes,7,rep,name=limits,proto3" json:"limits,omitempty"`
 	// A backend was away for at least one limit, and the failure mode of its
 	// policy was used.
-	Degraded      bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
+	Degraded bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
+	// The version of the policies that decided, for all limits together. 0 if
+	// the policies come from a file.
+	PolicyVersion int64 `protobuf:"varint,9,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -260,6 +263,13 @@ func (x *DecideResponse) GetDegraded() bool {
 		return x.Degraded
 	}
 	return false
+}
+
+func (x *DecideResponse) GetPolicyVersion() int64 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
 }
 
 type LimitResult struct {
@@ -604,7 +614,7 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x10DescriptorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\a\n" +
-	"\x05_cost\"\x94\x02\n" +
+	"\x05_cost\"\xbb\x02\n" +
 	"\x0eDecideResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12'\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x0f.seki.v1.ReasonR\x06reason\x12\x14\n" +
@@ -613,7 +623,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x0eretry_after_ms\x18\x05 \x01(\x03R\fretryAfterMs\x12\x1b\n" +
 	"\tpolicy_id\x18\x06 \x01(\tR\bpolicyId\x12,\n" +
 	"\x06limits\x18\a \x03(\v2\x14.seki.v1.LimitResultR\x06limits\x12\x1a\n" +
-	"\bdegraded\x18\b \x01(\bR\bdegraded\"\xf4\x01\n" +
+	"\bdegraded\x18\b \x01(\bR\bdegraded\x12%\n" +
+	"\x0epolicy_version\x18\t \x01(\x03R\rpolicyVersion\"\xf4\x01\n" +
 	"\vLimitResult\x12\x1b\n" +
 	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x18\n" +

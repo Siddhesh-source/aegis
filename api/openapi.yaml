@@ -100,7 +100,7 @@ components:
         cost: {type: integer, format: int64, minimum: 1, default: 1}
     Decision:
       type: object
-      required: [allowed, reason, limit, remaining, retry_after_ms, policy_id, degraded, limits]
+      required: [allowed, reason, limit, remaining, retry_after_ms, policy_id, policy_version, degraded, limits]
       description: |
         The numbers at the top are those of the limit that decides: after a refusal the one with the
         longest wait, else the one with the least left. They are empty if nothing was counted.
@@ -114,6 +114,10 @@ components:
         remaining: {type: integer, format: int64}
         retry_after_ms: {type: integer, format: int64}
         policy_id: {type: string}
+        policy_version:
+          type: integer
+          format: int64
+          description: The version that decided, for all limits together. 0 if the policies come from a file.
         degraded:
           type: boolean
           description: A backend was away for at least one limit, and the failure mode of its policy was used.

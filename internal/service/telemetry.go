@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/storage"
 )
@@ -44,6 +45,7 @@ type Telemetry struct {
 	backend   *prometheus.HistogramVec
 	failures  *prometheus.CounterVec
 	newKeys   *prometheus.CounterVec
+	shadows   *prometheus.CounterVec
 
 	log    *slog.Logger
 	lines  lines
@@ -70,10 +72,12 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 			Help: "Calls to a backend that failed."}, []string{"backend", "operation"}),
 		newKeys: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_new_keys_total",
 			Help: "Limits that started. The budget new_keys bounds them for each node."}, []string{"namespace"}),
+		shadows: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_shadow_decisions_total",
+			Help: "What a shadow would have decided, beside what was decided."}, []string{"namespace", "enforced", "shadow"}),
 		log: log, traces: traces,
 	}
 	t.shed = t.decisions.WithLabelValues("", "", "error", string(Overloaded), "false")
-	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys,
+	t.registry.MustRegister(t.decisions, t.seconds, t.backend, t.failures, t.newKeys, t.shadows,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	if traces.Exporter != nil {
 		// Its queue has a fixed size. When it is full, traces are dropped, not
@@ -82,6 +86,23 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 		t.tracer = t.spans.Tracer("github.com/Siddhesh-source/seki")
 	}
 	return t
+}
+
+// Shadow counts what the shadow of a namespace would have done.
+func (t *Telemetry) Shadow(namespace string) func(enforced, hypothetical decision.Decision, err error) {
+	word := func(d decision.Decision) string {
+		if d.Allowed {
+			return "allowed"
+		}
+		return "refused"
+	}
+	return func(enforced, hypothetical decision.Decision, err error) {
+		would := word(hypothetical)
+		if err != nil {
+			would = "error"
+		}
+		t.shadows.WithLabelValues(namespace, word(enforced), would).Inc()
+	}
 }
 
 // running shows how many decisions are under way.
