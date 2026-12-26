@@ -26,7 +26,7 @@ func (c *counted) Decide(ctx context.Context, r algorithm.Request) (algorithm.An
 	return c.Backend.Decide(ctx, r)
 }
 
-func redis(t *testing.T) *counted {
+func server(t *testing.T) *counted {
 	r, err := storage.OpenRedis(t.Context(), storage.RedisOptions{Addrs: []string{testenv.Redis(t).Addr}, Pool: 20, Timeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ var hour = algorithm.Limit{Kind: algorithm.FixedWindow, Count: 1000, Period: 360
 
 // Three nodes give out a window to the last request, and not one more.
 func TestNodesShareAWindow(t *testing.T) {
-	r := redis(t)
+	r := server(t)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	allowed := 0
@@ -84,7 +84,7 @@ func TestNodesShareAWindow(t *testing.T) {
 
 // Whoever wakes up after its budget has ended has nothing left of it.
 func TestLateNode(t *testing.T) {
-	r, b := redis(t), NewBudgets()
+	r, b := server(t), NewBudgets()
 	first := ask(t, b.For(r), hot("late", hour, 1, 400))
 	held := b.held[hot("late", hour, 1, 400).Counts[0]].take()
 	if first.Budget == 0 || held.cost != 399 {
@@ -111,7 +111,7 @@ func TestLateNode(t *testing.T) {
 
 // A budget from the end of a window is not spent in the next one.
 func TestWindowEnds(t *testing.T) {
-	r := redis(t)
+	r := server(t)
 	short := algorithm.Limit{Kind: algorithm.FixedWindow, Count: 1_000_000, Period: 500_000}
 	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(10 * time.Millisecond) {
 		b := NewBudgets()
@@ -132,7 +132,7 @@ func TestWindowEnds(t *testing.T) {
 // What a quiet node does not need goes to a busy one, long before the window
 // is over.
 func TestQuietNode(t *testing.T) {
-	r, quiet, busy := redis(t), NewBudgets(), NewBudgets()
+	r, quiet, busy := server(t), NewBudgets(), NewBudgets()
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	go quiet.Run(ctx)
@@ -160,7 +160,7 @@ func TestQuietNode(t *testing.T) {
 // Another limit refused, so the request goes back to the budget that paid it.
 // A caller with an ID and a cold key do not touch budgets.
 func TestGiveBack(t *testing.T) {
-	r, b := redis(t), NewBudgets()
+	r, b := server(t), NewBudgets()
 	q := hot("back", hour, 5, 100)
 	a := ask(t, b.For(r), q)
 	h := b.held[q.Counts[0]]

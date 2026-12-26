@@ -290,4 +290,10 @@ var guards = []guard{
 		"p.Profile == Leased && (c.limit", "p.Profile == Leased && c.limit.Count < 0 && (c.limit", "TestImpossiblePolicies", "./internal/policy"},
 	{"a node that stops gives its budgets back", "internal/node/node.go",
 		"	<-n.returned // each call has the timeout of its backend\n", "", "TestLeasedPolicy", "./internal/node"},
+	{"there are never too many places", "internal/lease/places.lua",
+		"if taken >= most then", "if taken > most then", "TestNeverTooMany", "./internal/lease"},
+	{"a place that is over stays over", "internal/lease/places.lua",
+		"if not mine then return {0} end", "", "TestPlaceOver", "./internal/lease"},
+	{"the number of a holder never goes back", "internal/lease/places.lua",
+		"or '0') + 1, now)", "or '0') + 1, 0)", "TestPlaceOver", "./internal/lease"},
 }
