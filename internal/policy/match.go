@@ -25,6 +25,9 @@ type Applied struct {
 	Limit  algorithm.Limit
 	Local  algorithm.Limit // what one node may give out alone, in mode local
 	Key    string          // where it counts; the part in braces is the partition
+	Share  float64         // of an adaptive limit that can be used now, or 0
+
+	Competitor *Competitor // if others compete for this limit
 }
 
 // NoPolicyAllows reports what happens to a request that no policy matches.
@@ -76,7 +79,7 @@ func (c *Compiled) Match(descriptors map[string]string, credential string) ([]Ap
 			if len(out) == MaxMatching {
 				return nil, fmt.Errorf("%w: more than %d policies match", ErrInvalid, MaxMatching)
 			}
-			out = append(out, Applied{Policy: p.Policy, Rule: r.name, Exempt: r.exempt, Limit: r.limit, Local: r.local, Key: c.key(p.Policy, r, values)})
+			out = append(out, Applied{Policy: p.Policy, Rule: r.name, Exempt: r.exempt, Limit: r.limit, Local: r.local, Key: c.key(p.Policy, r, values), Competitor: c.competitor(p.Policy, values)})
 			break
 		}
 	}
@@ -107,6 +110,9 @@ func (c *Compiled) key(p *Policy, r rule, values map[string]string) string {
 	}
 	own := []string{"limit", c.set.Namespace, p.ID, r.name}
 	for _, name := range r.names {
+		if p.Shares != nil && name == p.Shares.By {
+			continue // its values compete for one limit
+		}
 		own = append(own, name, values[name])
 	}
 	return "seki:{" + c.digest(partition) + "}:" + c.digest(own)

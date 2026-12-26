@@ -2,6 +2,7 @@ package algorithm
 
 import (
 	"errors"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -393,5 +394,26 @@ func TestGivingBackToANewState(t *testing.T) {
 				t.Errorf("%s, %dµs back: a full state allowed a request: %+v", kind, back, d)
 			}
 		}
+	}
+}
+
+// If a limit says that all of its shares are exact, they are.
+func TestShares(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	good := 0
+	for range 200_000 {
+		upTo := func(digits int) int64 { return int64(math.Pow(10, float64(digits)*r.Float64())) }
+		l := Limit{Kind: []Kind{TokenBucket, LeakyBucket, GCRA}[r.IntN(3)], Count: upTo(9), Period: 1000 * upTo(10), Burst: upTo(9)}
+		if l.Validate() != nil || l.Shares() != nil {
+			continue
+		}
+		good++
+		part, err := l.Share(.001 + .999*r.Float64())
+		if err != nil && part.Count > 0 && part.Burst > 0 {
+			t.Fatalf("%+v is not exact: %v", part, err)
+		}
+	}
+	if good < 10_000 {
+		t.Errorf("only %d limits were tried", good)
 	}
 }

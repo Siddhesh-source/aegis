@@ -13,7 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Siddhesh-source/seki/internal/adaptive"
 	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/fair"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/storage"
@@ -66,6 +68,7 @@ type Limit struct {
 	Degraded  bool      // the failure mode of the policy speaks, not its limit
 	New       bool      // it would have to start, and may not
 	Hot       bool      // this node is asked for it again and again
+	Share     float64   // of an adaptive limit that can be used now, or 0
 }
 
 // Decision is the answer to a request.
@@ -87,7 +90,9 @@ type Engine struct {
 	local    *resilience.Local
 	fresh    *resilience.Budget // of new keys
 	demand   *resilience.Demand
-	shadows  chan struct{} // places for shadow decisions
+	shadows  chan struct{}    // places for shadow decisions
+	shares   *adaptive.Shares // nil if nobody can hear signals
+	fair     *fair.Shares
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -115,6 +120,58 @@ func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
 		e.backends[b.Profile()] = b
 	}
 	return e
+}
+
+// Adapt lets limits follow signals. Without it, adaptive policies use their
+// default.
+func (e *Engine) Adapt(s *adaptive.Shares) *Engine {
+	e.shares = s
+	return e
+}
+
+func follows(a *policy.Adaptive) adaptive.Rule {
+	pause, stale := a.Times()
+	return adaptive.Rule{Target: a.Target, Floor: a.Floor, Default: a.Default, Pause: pause, Stale: stale}
+}
+
+// Report takes a signal for a policy, and returns the share of its limit that
+// can be used now.
+func (e *Engine) Report(ctx context.Context, id string, signal float64) (float64, error) {
+	p, err := e.policies.AdaptivePolicy(id)
+	if err != nil {
+		return 0, err
+	}
+	if e.shares == nil {
+		return 0, resilience.ErrAway
+	}
+	share, err := e.shares.Report(ctx, e.policies.Signals(p), follows(p.Adaptive), signal)
+	if err == nil && p.Adaptive.Fixed > 0 {
+		share = p.Adaptive.Fixed
+	}
+	return share, err
+}
+
+// adapt lowers a limit to what can be used now.
+func (e *Engine) adapt(a *policy.Applied) error {
+	r := a.Policy.Adaptive
+	if r == nil {
+		return nil
+	}
+	share := r.Default
+	if r.Fixed > 0 {
+		share = r.Fixed
+	} else if e.shares != nil {
+		share = e.shares.Share(e.policies.Signals(a.Policy), follows(r))
+	}
+	if a.Local.Count > 0 {
+		if l, err := a.Local.Share(share); err == nil {
+			a.Local = l
+		}
+	}
+	var err error
+	a.Share = share
+	a.Limit, err = a.Limit.Share(share)
+	return err
 }
 
 // NewPlace names a place for work in progress that a caller asks for.
@@ -146,6 +203,8 @@ type Plan struct {
 	counted []policy.Applied
 	parts   []*part
 	known   Decision // the answer, if nothing has to count
+	id      string
+	cost    int64
 
 	version int64
 	old     bool   // nobody knows whether these are still the policies
@@ -181,6 +240,9 @@ func (e *Engine) Plan(r Request) (*Plan, error) {
 	counted := applied[:0]
 	for _, a := range applied {
 		if !a.Exempt {
+			if err := e.adapt(&a); err != nil {
+				return nil, err
+			}
 			counted = append(counted, a)
 		}
 	}
@@ -191,7 +253,7 @@ func (e *Engine) Plan(r Request) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Plan{engine: e, counted: counted, parts: parts}, nil
+	return &Plan{engine: e, counted: counted, parts: parts, id: r.ID, cost: r.Cost}, nil
 }
 
 // Keys are the places that the request changes. Two plans without a common key
@@ -209,7 +271,7 @@ func (p *Plan) Keys() []string {
 	return keys
 }
 
-func (p *Plan) decide(ctx context.Context) (Decision, error) {
+func (p *Plan) count(ctx context.Context) (Decision, error) {
 	if len(p.parts) == 0 {
 		return p.known, nil
 	}
@@ -294,7 +356,7 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 		}
 	}
 	for i := range d.Limits {
-		d.Limits[i].Hot = demand[i] >= resilience.Hot
+		d.Limits[i].Hot, d.Limits[i].Share = demand[i] >= resilience.Hot, counted[i].Share
 	}
 	d.Limits = slices.DeleteFunc(d.Limits, func(l Limit) bool { return l.Policy == "" })
 	return d, nil
@@ -362,7 +424,7 @@ func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
 		if b.OnePartition() {
 			place += a.Key[:strings.Index(a.Key, "}")]
 		}
-		if b.Profile() == policy.Leased {
+		if b.Profile() == policy.Leased || b.Profile() == policy.Regional {
 			place += a.Key // each has its own budget
 		}
 		p := byPlace[place]

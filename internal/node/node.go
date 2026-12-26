@@ -21,8 +21,10 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/Siddhesh-source/seki/internal/adaptive"
 	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
+	"github.com/Siddhesh-source/seki/internal/fair"
 	"github.com/Siddhesh-source/seki/internal/lease"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
@@ -53,6 +55,9 @@ type Node struct {
 	gates    []*resilience.Gate // one for each backend
 	budgets  *lease.Budgets
 	holders  *service.Holders
+	shares   *adaptive.Shares // nil without Redis
+	fair     *fair.Shares
+	region   *lease.Region  // nil without Redis
 	returned chan struct{}  // closed when they were given back
 	key      []byte         // hashes what callers send
 	store    *control.Store // of policies, or nil
@@ -183,6 +188,11 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 		if err := n.add(work, "redis", r, c.Redis.Pool, time.Duration(c.Redis.Timeout)); err != nil {
 			return nil, err
 		}
+		n.region = lease.NewRegion(r.Client())
+		call := func(ctx context.Context, f func(context.Context) error) error { return n.gates[0].Call(ctx, "", f) }
+		n.shares, n.fair = adaptive.New(r.Client(), call), fair.New(r.Client(), call)
+		go n.shares.Run(work)
+		n.tel.Region(n.region)
 		n.holders = &service.Holders{Places: lease.NewPlaces(r.Client()), Gate: n.gates[0]}
 	}
 	if c.Postgres != nil {
@@ -209,7 +219,18 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 
 // offers is what policies may ask for. Budgets come from Redis if there is one.
 func (n *Node) offers() policy.Backend {
-	return decision.Offers(append(slices.Clone(n.backends), n.budgets.For(n.backends[0]))...)
+	return decision.Offers(n.with(n.backends, "")...)
+}
+
+// with adds the backends that hand out budgets of others.
+func (n *Node) with(own []storage.Backend, namespace string) []storage.Backend {
+	all := append(slices.Clone(own), n.budgets.For(own[0]))
+	if n.region != nil && len(own) == 2 { // Redis of this region, and the coordinator
+		all = append(all, n.region.For(own[1], func(ctx context.Context, f func(context.Context) error) error {
+			return n.gates[0].Call(ctx, namespace, f)
+		}))
+	}
+	return all
 }
 
 // add puts a gate before a backend. It has as many places as the pool has

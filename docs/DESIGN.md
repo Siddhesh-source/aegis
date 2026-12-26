@@ -121,7 +121,7 @@ flowchart LR
 
 | Choice | How | Trade |
 |---|---|---|
-| `regional` | Each region leases a share and decides nearby. Shares follow demand | Fast. A region can refuse while another has room |
+| `regional` | Each region leases budgets for 5 seconds and decides nearby. They follow demand ([D-055](DECISIONS.md)) | Fast. A region can refuse while another has room |
 | `strict` | Every decision goes to the coordinator | Exact and slow. Without it, refuse |
 
 Copying counters between regions is not offered: during the delay, every region would admit the full limit.
@@ -129,10 +129,9 @@ Copying counters between regions is not offered: during the delay, every region 
 ## 8. Adaptive limits, priority and fairness
 
 - **Adaptive:** a policy names a floor, a ceiling and a signal, such as latency reported by the protected service. The limit falls quickly when the signal is bad and rises slowly when it is good, with a pause between steps and a dead zone. An old signal means the safe default. **The ceiling is hard,** and a person can fix the value.
-- **Priority:** classes with reserved capacity. A lower class may borrow what is unused, but not the reserve. Each class can have a minimum, so it cannot starve.
-- **Fair share:** tenants under one cap get weighted max-min shares, recomputed in short rounds from recent demand. Unused shares are lent for one round.
+- **Shares:** tenants or classes under one limit get weighted max-min shares, recomputed in short rounds from the demand of the last one. Unused shares are lent for one round. A reserve is never lent. With a reserve, a high class is safe from a flood, and a low class has its minimum ([D-057](DECISIONS.md)).
 
-All three only ever lower what a caller may use. None can lift the global cap.
+Both only ever lower what a caller may use. Neither can lift the global cap.
 
 ## 9. Staying up
 

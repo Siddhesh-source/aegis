@@ -137,6 +137,7 @@ func (s *Service) REST() http.Handler {
 		return nil
 	}))
 	s.leases(mux)
+	s.signals(mux)
 	return s.shed(mux)
 }
 

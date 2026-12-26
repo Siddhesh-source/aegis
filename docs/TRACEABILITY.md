@@ -48,9 +48,9 @@ Nothing is "almost done". A ticket is Done only when all its rows are Proven.
 | R-ADV-2 | Batches | 8.2 | T4 | Proven | [Order and time of a batch](../internal/service/service_test.go), [contract](../internal/node/contract_test.go) |
 | R-ADV-3 | Limits on work in progress | 8.3 | T8 | Proven | [Never too many](../internal/lease/places_test.go), [over REST and gRPC](../internal/node/places_test.go) |
 | R-ADV-4 | Quota leases with fencing and recovery | 8.4 | T8 | Proven | [Budgets](../internal/lease/budgets_test.go), [stop and restart](../internal/node/budgets_test.go), [B18](../bench/results/B18.json) |
-| R-ADV-5 | Several regions, strict and by budget | 8.5 | T9 | Planned | |
-| R-ADV-6 | Adaptive limits | 8.6 | T9 | Planned | |
-| R-ADV-7 | Priorities and fair shares | 8.7 | T9 | Planned | |
+| R-ADV-5 | Several regions, strict and by budget | 8.5 | T9 | Proven | Simulated: [cut off and joined](../internal/lease/regions_test.go), [failover of the coordinator](../internal/node/regions_test.go), [B19](../bench/results/B19.json), [B20](../bench/results/B20.json) |
+| R-ADV-6 | Adaptive limits | 8.6 | T9 | Proven | [Swinging load, old signals](../internal/adaptive/adaptive_test.go), [who may send signals](../internal/node/adaptive_test.go), [B22](../bench/results/B22.json) |
+| R-ADV-7 | Priorities and fair shares | 8.7 | T9 | Proven | [Weights, reserves, late starts](../internal/fair/fair_test.go), [two nodes](../internal/node/fair_test.go), [B21](../bench/results/B21.json) |
 | R-API-1 | REST with OpenAPI | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [OpenAPI](../api/openapi.yaml) |
 | R-API-2 | gRPC with versioned protobuf | 9 | T4 | Proven | [Contract](../internal/node/contract_test.go), [protobuf](../api/proto/seki/v1/decision.proto) |
 | R-API-3 | Envoy rate limit service | 9 | T7 | Proven | [Fields](../internal/node/envoy_test.go), [a real Envoy](../internal/node/realenvoy_test.go) |
@@ -92,10 +92,10 @@ Described in [`PROOF.md`](PROOF.md) §2.
 | A09 | Scenario A09 | 13 | T5 | Planned | |
 | A10 | Scenario A10 | 13 | T5 | Planned | |
 | A11 | Scenario A11 | 13 | T10 | Planned | |
-| A12 | Scenario A12 | 13 | T9 | Planned | |
+| A12 | Scenario A12 | 13 | T9 | Proven | `TestRegionsApart` in [this test](../internal/lease/regions_test.go), with simulated regions |
 | A13 | Scenario A13 | 13 | T2 | Proven | `TestShiftedClock` in [this test](../internal/algorithm/redis_test.go) |
-| A14 | Scenario A14 | 13 | T9 | Planned | |
-| A15 | Scenario A15 | 13 | T9 | Planned | |
+| A14 | Scenario A14 | 13 | T9 | Proven | `TestReserve` in [this test](../internal/fair/fair_test.go), [a noisy tenant](../internal/node/fair_test.go) |
+| A15 | Scenario A15 | 13 | T9 | Proven | `TestSwingingLoad` in [this test](../internal/adaptive/adaptive_test.go) |
 | A16 | Scenario A16 | 13 | T6 | Proven | [From shadow to rollback](../internal/node/policies_test.go), [stable share](../internal/decision/release_test.go) |
 | A17 | Scenario A17 | 13 | T10 | Planned | |
 | A18 | Scenario A18 | 13 | T7 | Proven | [Installed, contract, loss, repetitions](../internal/node/sdks_test.go), [a real Envoy](../internal/node/realenvoy_test.go) |

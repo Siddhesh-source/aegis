@@ -18,6 +18,7 @@ import (
 type Client struct {
 	Name       string   // what the rules of a policy call a credential
 	Namespaces []string // the only ones it can use
+	Signals    bool     // it may say how the service behind a limit is doing
 }
 
 // Clients finds a client by its credential. It never changes: a new file makes
@@ -55,6 +56,7 @@ func ParseClients(text []byte, known func(namespace string) bool) (*Clients, err
 				Expires time.Time `json:"expires"`
 			} `json:"tokens"`
 			Certificates []string `json:"certificates"` // DNS names or URIs
+			Signals      bool     `json:"signals"`
 		} `json:"clients"`
 	}
 	d := json.NewDecoder(bytes.NewReader(text))
@@ -80,7 +82,7 @@ func ParseClients(text []byte, known func(namespace string) bool) (*Clients, err
 				return nil, fmt.Errorf("clients: %s names the namespace %q, which does not exist", c.Name, n)
 			}
 		}
-		client := &Client{Name: c.Name, Namespaces: slices.Clone(c.Namespaces)}
+		client := &Client{Name: c.Name, Namespaces: slices.Clone(c.Namespaces), Signals: c.Signals}
 		for _, t := range c.Tokens {
 			h, err := hex.DecodeString(t.SHA256)
 			if err != nil || len(h) != sha256.Size {

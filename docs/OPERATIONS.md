@@ -41,9 +41,7 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 | `seki_lease_requests_total` | namespace, operation, outcome |
 | `seki_policy_version`, `seki_policy_age_seconds` | namespace |
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
-| `seki_adaptive_limit`, `seki_region_budget` | policy, region |
-
-The rows up to `seki_new_keys_total` exist. The others come with their tickets.
+| `seki_adaptive_share` | namespace, policy |
 
 **Never a label:** user, address, key, request ID. The hottest keys are available as hashes from a protected call, in a list of fixed size.
 
@@ -100,7 +98,7 @@ One node at a time. A new version reads the state and the policies of the versio
 | `listen.admin` | `/healthz`, `/readyz` and `/metrics`, without credentials. Keep it private |
 | `tls` | Or `"plaintext": true`, which has to be said |
 | `redis` | `addresses` and `pool` are required. `master` for Sentinel, `"cluster": true` for a Redis Cluster |
-| `postgres` | For strict policies. `pool` is required. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not |
+| `postgres` | For strict policies. `pool` is required. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not. A quarter of the pool is kept ready. If the server is far away, `timeout` has to be at least six times the way there and back: that is what a new connection takes |
 | `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
 | `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start. Or use `control` |
@@ -143,7 +141,7 @@ Roles are `viewer`, `editor`, `publisher` and `auditor`. The namespace `*` means
 ]}
 ```
 
-`certificates` are URIs or DNS names in a client certificate that `client_ca` has signed.
+`certificates` are URIs or DNS names in a client certificate that `client_ca` has signed. `"signals": true` lets a client report how the service behind an adaptive limit is doing. Give it only to that service: whoever has it can lower the limit to its floor.
 
 **Rotation needs no restart.** A node reads the clients and the certificates again every second. A file that is wrong is reported and not used. To replace a credential: add the new one, move the client over, remove the old one. Replace files in one step (write, then rename), as Kubernetes does.
 

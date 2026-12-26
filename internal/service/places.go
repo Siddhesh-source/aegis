@@ -25,6 +25,27 @@ type Holders struct {
 // SetHolders brings the places. Without them, no policy can ask for any.
 func (s *Service) SetHolders(h *Holders) { s.holders = h }
 
+// visit does something in a namespace, if there is room for it.
+func (s *Service) visit(ctx context.Context, c *Client, namespace string, do func(context.Context, *tenant) *Error) *Error {
+	leave, full := s.enter(1)
+	if full != nil {
+		return full
+	}
+	defer leave()
+	t, err := s.tenant(c, namespace)
+	if err != nil {
+		return err
+	}
+	out, full := t.enter()
+	if full != nil {
+		return full
+	}
+	defer out()
+	limited, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	return do(limited, t)
+}
+
 // hold does one thing with a place. Without an answer of Redis it fails: a
 // guess could let too many work. do returns what the caller is told, and the
 // error of Redis if there was one.
@@ -32,28 +53,12 @@ func (s *Service) hold(ctx context.Context, c *Client, namespace, what string,
 	name func(*tenant) (policy.Place, error), do func(context.Context, policy.Place) (*Error, error)) *Error {
 	outcome, called := "done", ""
 	defer func() { s.tel.leases.WithLabelValues(called, what, outcome).Inc() }()
-	err := func() *Error {
-		leave, full := s.enter(1)
-		if full != nil {
-			return full
-		}
-		defer leave()
-		t, err := s.tenant(c, namespace)
-		if err != nil {
-			return err
-		}
+	err := s.visit(ctx, c, namespace, func(limited context.Context, t *tenant) *Error {
 		called = t.name
-		out, full := t.enter()
-		if full != nil {
-			return full
-		}
-		defer out()
 		p, bad := name(t)
 		if bad != nil {
 			return explain(ctx, bad)
 		}
-		limited, cancel := context.WithTimeout(ctx, s.timeout)
-		defer cancel()
 		var told *Error
 		bad = s.holders.Gate.Call(limited, t.name, func(ctx context.Context) (err error) {
 			told, err = do(ctx, p)
@@ -66,7 +71,7 @@ func (s *Service) hold(ctx context.Context, c *Client, namespace, what string,
 			return &Error{Unavailable, "Redis did not answer; a place may have been taken, and ends by itself", bad}
 		}
 		return explain(ctx, bad)
-	}()
+	})
 	if err != nil {
 		outcome = string(err.Code)
 	}

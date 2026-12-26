@@ -168,6 +168,25 @@ func (l Limit) Share(share float64) (Limit, error) {
 	return l, l.Validate()
 }
 
+// Shares says why some share of a limit could not be counted exactly, or not go
+// on with the state of the whole.
+func (l Limit) Shares() error {
+	switch l.Kind {
+	case SlidingLog:
+		return invalid("a share of a log has no exact state of its own; use %s", SlidingCounter)
+	case TokenBucket, LeakyBucket:
+		// A share may have no common divisor. Rounding can double the ratio.
+		if above(l.Burst, l.Period, MaxExact-l.Count) || ceilDiv(l.Burst*l.Period, l.Count) > maxRefill/2 {
+			return invalid("burst is too large for every share of this rate to be exact; use a shorter period")
+		}
+	case GCRA:
+		if l.Count > l.Period/100 || above(l.interval(), l.Burst, maxRefill/2) {
+			return invalid("some shares of this rate would not be exact; use %s, or a shorter period", TokenBucket)
+		}
+	}
+	return nil
+}
+
 // Tag is the part of a key that says which state fits this limit. While it
 // stays the same, new numbers go on with the old state.
 func (l Limit) Tag() string {

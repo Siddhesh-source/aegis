@@ -44,6 +44,7 @@ func (s *Service) RegisterGRPC(r grpc.ServiceRegistrar) {
 	g := grpcServer{s: s}
 	pb.RegisterDecisionServiceServer(r, g)
 	pb.RegisterLeaseServiceServer(r, leaseServer{g: g})
+	pb.RegisterSignalServiceServer(r, signalServer{g: g})
 	envoy.RegisterRateLimitServiceServer(r, envoyServer{g: g})
 }
 

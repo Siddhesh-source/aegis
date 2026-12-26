@@ -346,3 +346,27 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** a list and calls of their own, in Redis. The ID of a place is signed and names its key, so nothing else has to be stored. The fencing number is the time of Redis or the last number plus one, whichever is larger.
 **Why:** a decision has no end, and a place has. A signed ID works on every node and in one namespace only. A number from the time goes on rising after Redis has lost everything.
 **Cost:** no `strict` places: a failover can forget holders. No failure mode either, because allowing by guess could let too many work.
+
+### D-055 · A region keeps its budgets in its own Redis, and PostgreSQL grants them
+2026-12-26
+**Context:** limits across regions, with decisions nearby and a total that holds.
+**Options:** nodes lease from the coordinator, each for itself; counters that are copied between regions; budgets in the Redis of the region.
+**Choice:** the third. A grant is one decision of the strict profile, as in D-053. A script spends it, and the Redis of the region is the only clock for its end.
+**Why:** all nodes of a region share one budget, a node that dies loses nothing, and a region with many nodes asks as seldom as one with few. Copied counters would let each region admit the full limit during the delay.
+**Cost:** nobody knows how much a lost region had spent. So its budget counts as spent, and in a window it does not come back.
+
+### D-056 · Adaptive limits are a share that Redis computes from signals
+2026-12-27
+**Context:** a limit has to fall when the service behind it struggles, on all nodes together, and must not swing.
+**Options:** each node measures and decides for itself; one node leads; a script in Redis takes every signal.
+**Choice:** the third. The service reports a number for which high is bad. The script smooths it and moves a share of the limit, at most once in a pause: down by a fifth, up by a twentieth.
+**Why:** nobody has to be elected, and all nodes read the same. Seki does not see the service itself, so it cannot measure its delay. Falling fast and rising slowly is how TCP finds its rate. The dead zone is wider than a step up, so the share comes to rest.
+**Cost:** a service must send something. The share is one for the whole policy, not one for each key.
+
+### D-057 · Priorities and fair shares are one mechanism, before the limit
+2026-12-27
+**Context:** a noisy tenant must not take the capacity of others, and an important class needs its part at once.
+**Options:** two features, one with classes and one with weights; one with weights and reserves. Inside the script of the limit, or before it.
+**Choice:** one, before the limit. A script divides each round by weight and demand, after it has set the reserves aside. Whoever passes goes on to the limit.
+**Why:** a class with a reserve is a member with a reserve. The scripts of the limits stay as they were proven, and a mistake in the shares cannot let too much through. A flood is refused with one call.
+**Cost:** a second call for what is allowed. Demand is known one round late, so a new member may wait that long. An unused reserve is not used by anybody.

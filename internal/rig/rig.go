@@ -27,10 +27,11 @@ import (
 
 // Rig can start nodes.
 type Rig struct {
-	Redis   []string
-	Cluster bool
-	Control string                // DSN of the store of policies, instead of files
-	Through func(node int) string // where a node finds Redis, if not at Redis
+	Redis    []string
+	Cluster  bool
+	Control  string                // DSN of the store of policies, instead of files
+	Through  func(node int) string // where a node finds Redis, if not at Redis
+	Postgres func(node int) string // DSN for strict and regional limits, if there are any
 
 	folder, token string
 	policies      []string
@@ -51,7 +52,7 @@ func New(ctx context.Context, policies map[string]string) (*Rig, error) {
 	}
 	files := map[string]string{
 		"key":          "only for measuring, not a secret!",
-		"clients.json": fmt.Sprintf(`{"clients":[{"name":"rig","namespaces":%s,"tokens":[{"sha256":%q}]}]}`, names, hash),
+		"clients.json": fmt.Sprintf(`{"clients":[{"name":"rig","namespaces":%s,"signals":true,"tokens":[{"sha256":%q}]}]}`, names, hash),
 	}
 	for name, text := range policies {
 		files[name+".json"] = text
@@ -77,6 +78,7 @@ func (r *Rig) Close() error { return os.RemoveAll(r.folder) }
 type Nodes struct {
 	Admin   []string // host:port of their metrics
 	Clients []pb.DecisionServiceClient
+	Signals []pb.SignalServiceClient // one for each node
 	token   string
 	addr    string // of the first node
 	start   func(node int) error
@@ -160,6 +162,14 @@ func (r *Rig) With(ctx context.Context, n, cores int, f func(*Nodes) error) erro
 			name := fmt.Sprint("node", i)
 			settings["control"] = map[string]string{"dsn_file": "control.dsn", "snapshots": name, "name": name}
 		}
+		if r.Postgres != nil {
+			dsn := fmt.Sprintf("postgres%d.dsn", i)
+			if err := os.WriteFile(filepath.Join(r.folder, dsn), []byte(r.Postgres(i)), 0o600); err != nil {
+				return err
+			}
+			settings["postgres"] = map[string]any{"dsn_file": dsn, "pool": 32, "timeout": "1s"}
+			settings["timeout"] = "2s"
+		}
 		config, err := json.Marshal(settings)
 		if err != nil {
 			return err
@@ -175,13 +185,16 @@ func (r *Rig) With(ctx context.Context, n, cores int, f func(*Nodes) error) erro
 			all.addr = addr
 		}
 		all.Admin = append(all.Admin, admin)
-		for range connections {
+		for c := range connections {
 			conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 			if err != nil {
 				return err
 			}
 			defer conn.Close()
 			all.Clients = append(all.Clients, pb.NewDecisionServiceClient(conn))
+			if c == 0 {
+				all.Signals = append(all.Signals, pb.NewSignalServiceClient(conn))
+			}
 		}
 	}
 	return f(all)

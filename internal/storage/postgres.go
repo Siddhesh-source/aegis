@@ -68,6 +68,7 @@ func NewPostgres(ctx context.Context, o PostgresOptions) (*Postgres, error) {
 		return nil, err
 	}
 	c.MaxConns = int32(o.Pool)
+	c.MinIdleConns = int32(o.Pool+3) / 4 // a far server takes several journeys to connect
 	c.ConnConfig.ConnectTimeout = o.Timeout
 	c.PingTimeout = o.Timeout
 	c.ConnConfig.ValidateConnect = pgconn.ValidateConnectTargetSessionAttrsReadWrite

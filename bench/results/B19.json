@@ -1,0 +1,15 @@
+{
+  "target": "B19",
+  "commit": "5d46a6898b9da334f4e5c0bf492e918b6ee07c2c",
+  "date": "2026-12-26",
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5",
+  "topology": "Two simulated regions, each 1 node and 1 Redis 8.12.2, the second 100 ms from the coordinator; PostgreSQL 18.7 with a synchronous standby; all on one machine",
+  "command": "go run ./cmd/regions -postgres postgres://postgres@127.0.0.1:15432/postgres?sslmode=disable -machine AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5 -topology Two simulated regions, each 1 node and 1 Redis 8.12.2, the second 100 ms from the coordinator; PostgreSQL 18.7 with a synchronous standby; all on one machine",
+  "offered": 2000,
+  "runs": [
+    1.2630000000000001,
+    2.143,
+    1.871
+  ],
+  "raw": "bench/results/raw/B19.json"
+}
