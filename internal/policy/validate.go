@@ -32,6 +32,7 @@ type Backend struct {
 	// OnePartition is true if atomic decisions need all keys in one partition,
 	// as in a Redis Cluster.
 	OnePartition bool
+	Places       bool // for work in progress
 }
 
 // Problem is one reason why a set cannot be saved.
@@ -116,6 +117,10 @@ func Compile(s *Set, b Backend, secret []byte) (*Compiled, []Problem) {
 		p.guarantees(b, bad)
 	}
 	c.together(b, report)
+	if len(s.Places) > 0 && !b.Places {
+		report("", "PLACES_UNAVAILABLE", "places for work in progress need Redis")
+	}
+	s.checkPlaces(seen, report)
 	if len(problems) > 0 {
 		return nil, problems
 	}
