@@ -85,7 +85,12 @@ const (
 	Standard Profile = "standard"
 	Strict   Profile = "strict"
 	Leased   Profile = "leased"
+	Regional Profile = "regional"
 )
+
+// budgets reports whether a limit is spent from budgets that were counted
+// before.
+func (p Profile) budgets() bool { return p == Leased || p == Regional }
 
 // Accounting says how several limits are counted together.
 type Accounting string
