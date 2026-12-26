@@ -197,7 +197,7 @@ Seki breaks, and its callers do not.
 
 ## T6: Control plane
 
-Status: **In progress** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/seki/issues/6)
+Status: **Done** · Needs: T5 · Issue: [#6](https://github.com/Siddhesh-source/seki/issues/6)
 
 Limits change safely, and mistakes can be undone.
 
@@ -217,7 +217,7 @@ Limits change safely, and mistakes can be undone.
 - [x] Shadow refuses nothing and does not touch enforced counters.
 - [x] A canary keeps the same callers while it grows. Its share is within one point over 100,000 keys.
 - [x] Every role is tested against every operation. Every change is in the audit log, which the program cannot edit.
-- [ ] Scenarios A07, A16 pass ([`PROOF.md`](docs/PROOF.md) §2).
+- [x] Scenarios A07, A16 pass ([`PROOF.md`](docs/PROOF.md) §2).
 
 **Benchmarks**
 
@@ -225,7 +225,7 @@ Limits change safely, and mistakes can be undone.
 |---|---|---|---|
 | B13 | `policy_convergence_p99` | ≤ 5 s | 100 changes under load, last of five nodes |
 
-**Open:** B13 has no accepted result yet. It also decides A07.
+**Result:** in three runs, 99 of 100 changes were on all five nodes within [0.035, 0.054 and 0.035 s](bench/results/B13.json), and the slowest change took 0.078 s. Of 468,000 requests, 47 got no decision.
 
 **Success:** A bad limit reaches 1% of callers, is noticed, and is rolled back in seconds.
 
