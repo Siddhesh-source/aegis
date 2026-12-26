@@ -89,6 +89,8 @@ A check timed out. It may or may not have counted.
 
 **A refusal is remembered** by the node that saw it, until the caller may come back, and for at most a second. Until then the node refuses the same limit without asking. It never allows from memory. Only a refund or a loss of state can make such a refusal needless, and then for at most that second.
 
+**Shares of a limit are a matter of fairness, not a guarantee of the total.** The limit itself gives that. If Redis cannot be asked for shares, only the limit and its failure mode decide.
+
 **Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Seki is broken gets `BACKEND_UNAVAILABLE`.
 
 ## 6. Leases and clocks

@@ -24,6 +24,7 @@ import (
 	"github.com/Siddhesh-source/seki/internal/adaptive"
 	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/decision"
+	"github.com/Siddhesh-source/seki/internal/fair"
 	"github.com/Siddhesh-source/seki/internal/lease"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
@@ -55,10 +56,11 @@ type Node struct {
 	budgets  *lease.Budgets
 	holders  *service.Holders
 	shares   *adaptive.Shares // nil without Redis
-	region   *lease.Region    // nil without Redis
-	returned chan struct{}    // closed when they were given back
-	key      []byte           // hashes what callers send
-	store    *control.Store   // of policies, or nil
+	fair     *fair.Shares
+	region   *lease.Region  // nil without Redis
+	returned chan struct{}  // closed when they were given back
+	key      []byte         // hashes what callers send
+	store    *control.Store // of policies, or nil
 	failed   chan error
 	stop     context.CancelFunc // of the work in the background
 }
@@ -187,9 +189,8 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 			return nil, err
 		}
 		n.region = lease.NewRegion(r.Client())
-		n.shares = adaptive.New(r.Client(), func(ctx context.Context, f func(context.Context) error) error {
-			return n.gates[0].Call(ctx, "", f)
-		})
+		call := func(ctx context.Context, f func(context.Context) error) error { return n.gates[0].Call(ctx, "", f) }
+		n.shares, n.fair = adaptive.New(r.Client(), call), fair.New(r.Client(), call)
 		go n.shares.Run(work)
 		n.tel.Region(n.region)
 		n.holders = &service.Holders{Places: lease.NewPlaces(r.Client()), Gate: n.gates[0]}

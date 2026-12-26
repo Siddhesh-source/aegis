@@ -15,6 +15,7 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/adaptive"
 	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/fair"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/storage"
@@ -91,6 +92,7 @@ type Engine struct {
 	demand   *resilience.Demand
 	shadows  chan struct{}    // places for shadow decisions
 	shares   *adaptive.Shares // nil if nobody can hear signals
+	fair     *fair.Shares
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -201,6 +203,8 @@ type Plan struct {
 	counted []policy.Applied
 	parts   []*part
 	known   Decision // the answer, if nothing has to count
+	id      string
+	cost    int64
 
 	version int64
 	old     bool   // nobody knows whether these are still the policies
@@ -249,7 +253,7 @@ func (e *Engine) Plan(r Request) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Plan{engine: e, counted: counted, parts: parts}, nil
+	return &Plan{engine: e, counted: counted, parts: parts, id: r.ID, cost: r.Cost}, nil
 }
 
 // Keys are the places that the request changes. Two plans without a common key
@@ -267,7 +271,7 @@ func (p *Plan) Keys() []string {
 	return keys
 }
 
-func (p *Plan) decide(ctx context.Context) (Decision, error) {
+func (p *Plan) count(ctx context.Context) (Decision, error) {
 	if len(p.parts) == 0 {
 		return p.known, nil
 	}

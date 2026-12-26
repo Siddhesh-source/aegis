@@ -55,6 +55,7 @@ type Policy struct {
 	Profile    Profile    `json:"profile"`
 	Accounting Accounting `json:"accounting"`
 	OnFailure  OnFailure  `json:"on_failure"`
+	Shares     *Shares    `json:"shares,omitempty"`
 	Adaptive   *Adaptive  `json:"adaptive,omitempty"`
 }
 
