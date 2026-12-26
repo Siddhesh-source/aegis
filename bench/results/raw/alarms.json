@@ -1,0 +1,56 @@
+[
+  {
+    "alarm": "SekiRedisFull",
+    "cause": "Redis has little memory",
+    "arrived_at": "tickets",
+    "seconds_after_the_cause": 117.632931255
+  },
+  {
+    "alarm": "SekiTooManyAdmitted",
+    "cause": "a node cannot log in any more, and policies change to more than the probe expects",
+    "arrived_at": "pages",
+    "seconds_after_the_cause": 17.984369231
+  },
+  {
+    "alarm": "SekiPoliciesDiffer",
+    "cause": "a node cannot log in any more, and policies change to more than the probe expects",
+    "arrived_at": "tickets",
+    "seconds_after_the_cause": 107.98216118
+  },
+  {
+    "alarm": "SekiDegraded",
+    "cause": "Redis stops",
+    "arrived_at": "pages",
+    "seconds_after_the_cause": 48.381139596
+  },
+  {
+    "alarm": "SekiErrorBudgetFast",
+    "cause": "Redis stops",
+    "arrived_at": "pages",
+    "seconds_after_the_cause": 18.381026081
+  },
+  {
+    "alarm": "SekiErrorBudgetSlow",
+    "cause": "Redis stops",
+    "arrived_at": "pages",
+    "seconds_after_the_cause": 18.381416751
+  },
+  {
+    "alarm": "SekiProbeSilent",
+    "cause": "the probe stops",
+    "arrived_at": "tickets",
+    "seconds_after_the_cause": 345.635079927
+  },
+  {
+    "alarm": "SekiBudgetsLost",
+    "cause": "a node freezes again and again while it holds budgets",
+    "arrived_at": "tickets",
+    "seconds_after_the_cause": 235.286093795
+  },
+  {
+    "alarm": "SekiRefusalsJumped",
+    "cause": "new policies allow 5 a second instead of 1000",
+    "arrived_at": "pages",
+    "seconds_after_the_cause": 480.635906082
+  }
+]
