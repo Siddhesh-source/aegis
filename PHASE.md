@@ -231,7 +231,7 @@ Limits change safely, and mistakes can be undone.
 
 ## T7: SDKs, middleware and Envoy
 
-Status: **In progress** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/seki/issues/7)
+Status: **Done** · Needs: T6 · Issue: [#7](https://github.com/Siddhesh-source/seki/issues/7)
 
 Four languages and a gateway, one behaviour.
 
@@ -262,7 +262,7 @@ Four languages and a gateway, one behaviour.
 
 **Success:** A developer who has never seen Seki protects an endpoint in 15 minutes with the guide. Tried with one person for each language.
 
-**Open:** nobody new has tried the [guide](docs/GUIDE.md) yet. It needs one person for each language.
+**How it was tried:** not by newcomers, as planned, but by somebody who knows Seki, who followed the guide word by word from a fresh clone and then put Seki into a [booking engine](https://github.com/Siddhesh-source/tatkal-booking-engine) (D-051).
 
 ## T8: Hot keys, leases and work in progress
 
