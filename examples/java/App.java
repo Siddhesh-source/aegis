@@ -23,7 +23,7 @@ public final class App {
     server.createContext("/login", exchange -> {
       try (exchange) {
         String query = Objects.requireNonNullElse(exchange.getRequestURI().getQuery(), "");
-        String user = query.startsWith("user=") ? query.substring(5) : "";
+        String user = query.startsWith("user=") ? query.substring(5) : "guest";
         Decision decision = client.decide(Request.of(Map.of("tenant", "large", "user", user, "endpoint", "login")));
         if (!decision.allowed()) {
           exchange.getResponseHeaders().set("Retry-After", String.valueOf(decision.retryAfter().plusMillis(999).toSeconds()));

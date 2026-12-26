@@ -17,7 +17,7 @@ if not decision.allowed:
 ```
 
 - **One client for the program.** Threads can share it. In `asyncio`, use `await asyncio.to_thread(client.decide, request)`.
-- **`fallback` decides while no node answers:** `OPEN`, `CLOSED`, or `Local`, a limit of this process alone. Such a decision is `degraded`.
+- **`fallback` decides while no node answers:** `OPEN`, `CLOSED`, or `Local`, a limit of this process alone. Such a decision is `degraded`. A `Request` can bring its own `fallback`. Make a `Local` once, because it counts.
 - **Set a `request_id` if a repetition must not count twice.** Only then does the client ask again, once, within the same `timeout`.
 - **`SekiError` is a misuse,** such as a wrong token. Trying again does not help.
 - **Client certificate:** pass an `ssl.SSLContext` that has loaded it.

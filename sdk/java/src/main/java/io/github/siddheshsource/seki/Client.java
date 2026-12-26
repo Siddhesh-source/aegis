@@ -32,6 +32,13 @@ public final class Client {
       Set.of("INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "REQUEST_ID_CONFLICT");
   private static final Set<String> PASSING = Set.of("UNAVAILABLE", "DEADLINE_EXCEEDED");
 
+  private static final int PATIENCE = 5; // calls in a row that nobody answers
+  private static final long PAUSE = 1_000_000_000; // ns without asking; then one call asks
+
+  private final Object silence = new Object();
+  private int failed; // calls in a row that nobody answered
+  private long since; // the start of a pause
+
   private final URI url;
   private final Fallback fallback;
   private final String token;
@@ -105,7 +112,7 @@ public final class Client {
       boolean safe = !request.requestId().isEmpty();
       return Json.decision(ask("/v1/decisions", Json.of(request), safe));
     } catch (NoDecision e) {
-      return fallback.decide(request);
+      return without(request);
     }
   }
 
@@ -130,10 +137,14 @@ public final class Client {
       } else if (r.get("error") instanceof JsonObject e && MISUSE.contains(Json.text(e, "code"))) {
         out.add(new Result(null, new SekiException(Json.text(e, "code"), Json.text(e, "message"))));
       } else {
-        out.add(new Result(fallback.decide(requests.get(i)), null));
+        out.add(new Result(without(requests.get(i)), null));
       }
     }
     return out;
+  }
+
+  private Decision without(Request request) {
+    return (request.fallback() == null ? fallback : request.fallback()).decide(request);
   }
 
   /** Has no stack trace: it is caught here, and there can be many while a node is away. */
@@ -148,10 +159,44 @@ public final class Client {
   }
 
   /**
+   * Does not ask at all if nobody has answered for a while. So not every call waits for its whole
+   * timeout.
+   */
+  private JsonObject ask(String path, JsonObject body, boolean safe)
+      throws NoDecision, InterruptedException {
+    synchronized (silence) {
+      if (failed >= PATIENCE) {
+        if (System.nanoTime() - since < PAUSE) {
+          throw new NoDecision(false);
+        }
+        since = System.nanoTime(); // the others wait for what this one finds
+      }
+    }
+    try {
+      JsonObject answer = attempt(path, body, safe);
+      heard(true);
+      return answer;
+    } catch (NoDecision e) {
+      heard(!e.again);
+      throw e;
+    } catch (SekiException e) {
+      heard(true);
+      throw e;
+    }
+  }
+
+  private void heard(boolean yes) {
+    synchronized (silence) {
+      failed = yes ? 0 : failed + 1;
+      since = System.nanoTime();
+    }
+  }
+
+  /**
    * Asks once, and once more if that is safe and the first try failed. Both together take at most
    * the timeout.
    */
-  private JsonObject ask(String path, JsonObject body, boolean safe)
+  private JsonObject attempt(String path, JsonObject body, boolean safe)
       throws NoDecision, InterruptedException {
     HttpRequest.Builder b =
         HttpRequest.newBuilder(url.resolve(path))

@@ -40,12 +40,13 @@ public final class Driver {
             case "closed" -> Fallback.closed();
             default -> Fallback.local(2, Duration.ofHours(1));
           }).token(token).tls(tls).timeout(Duration.ofMillis(q.get("timeout_ms").getAsLong())).build());
+      Fallback own = q.get("own").getAsString().equals("open") ? Fallback.open() : null;
       JsonObject out = new JsonObject();
       try {
         if (q.has("items")) {
           List<Request> items = new ArrayList<>();
           for (JsonElement i : q.getAsJsonArray("items")) {
-            items.add(request(i.getAsJsonObject()));
+            items.add(request(i.getAsJsonObject()).withFallback(own));
           }
           JsonArray results = new JsonArray();
           for (Result r : client.decideBatch(items)) {
@@ -53,7 +54,7 @@ public final class Driver {
           }
           out.add("results", results);
         } else {
-          out = answer(client.decide(request(q.getAsJsonObject("request"))));
+          out = answer(client.decide(request(q.getAsJsonObject("request")).withFallback(own)));
         }
       } catch (SekiException e) {
         out = answer(e);

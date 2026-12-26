@@ -23,8 +23,8 @@ type request struct {
 	Cost        *int64
 }
 
-func (q request) sdk() seki.Request {
-	r := seki.Request{ID: q.RequestID, Namespace: q.Namespace, Descriptors: q.Descriptors}
+func (q request) sdk(own seki.Fallback) seki.Request {
+	r := seki.Request{Fallback: own, ID: q.RequestID, Namespace: q.Namespace, Descriptors: q.Descriptors}
 	if q.Cost != nil {
 		if r.Cost = *q.Cost; r.Cost == 0 {
 			r.Cost = -1 // as wrong, and 0 stands for none in Go
@@ -54,10 +54,10 @@ func main() {
 	out := json.NewEncoder(os.Stdout)
 	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
 		var q struct {
-			URL, Token, Fallback string
-			Timeout              int64 `json:"timeout_ms"`
-			Request              request
-			Items                []request
+			URL, Token, Fallback, Own string
+			Timeout                   int64 `json:"timeout_ms"`
+			Request                   request
+			Items                     []request
 		}
 		if err := json.Unmarshal(in.Bytes(), &q); err != nil {
 			log.Fatal(err)
@@ -72,11 +72,11 @@ func main() {
 		}
 		result := object{}
 		if q.Items == nil {
-			result = answer(clients[name].Decide(context.Background(), q.Request.sdk()))
+			result = answer(clients[name].Decide(context.Background(), q.Request.sdk(fallbacks[q.Own])))
 		} else {
 			items := make([]seki.Request, len(q.Items))
 			for i, r := range q.Items {
-				items[i] = r.sdk()
+				items[i] = r.sdk(fallbacks[q.Own])
 			}
 			if all, err := clients[name].DecideBatch(context.Background(), items); err != nil {
 				result = answer(seki.Decision{}, err)

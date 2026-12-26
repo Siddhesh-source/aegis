@@ -25,7 +25,7 @@ if (!decision.allowed()) {
 ```
 
 - **One client for the program.** Threads can share it.
-- **The fallback decides while no node answers:** `Fallback.open()`, `closed()`, or `local(...)`, a limit of this client alone. Such a decision is `degraded`.
+- **The fallback decides while no node answers:** `Fallback.open()`, `closed()`, or `local(...)`, a limit of this client alone. Such a decision is `degraded`. A request can bring its own (`withFallback`). Make a `local` once, because it counts.
 - **Set a request ID if a repetition must not count twice** (`withRequestId`). Only then does the client ask again, once, within the same timeout.
 - **`SekiException` is a misuse,** such as a wrong token. Trying again does not help.
 - **To give up early,** interrupt the thread.

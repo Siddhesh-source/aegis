@@ -4,6 +4,7 @@ import http.client
 import json
 import select
 import ssl
+import threading
 import time
 from collections import deque
 from typing import Any, Sequence
@@ -14,6 +15,8 @@ from .types import Decision, Request, SekiError, _decision
 
 _MISUSE = frozenset({"INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "REQUEST_ID_CONFLICT"})
 _PASSING = frozenset({"UNAVAILABLE", "DEADLINE_EXCEEDED"})
+_PATIENCE = 5  # calls in a row that nobody answers
+_PAUSE = 1.0  # seconds without asking after that; then one caller asks
 _IDLE = 50.0  # seconds; a node closes a connection after 60
 
 
@@ -52,6 +55,8 @@ class Client:
         if token:
             self._headers["Authorization"] = "Bearer " + token
         self._timeout, self._fallback = timeout, fallback
+        self._lock = threading.Lock()
+        self._failed, self._until = 0, 0.0  # calls in a row that nobody answered, and the end of a pause
         self._idle: deque[tuple[http.client.HTTPConnection, float]] = deque(maxlen=64)
 
     def __enter__(self) -> Client:
@@ -70,7 +75,7 @@ class Client:
         try:
             return _decision(self._ask("/v1/decisions", request._json(), bool(request.request_id)))
         except _NoDecision:
-            return self._fallback.decide(request)
+            return (request.fallback or self._fallback).decide(request)
 
     def decide_batch(self, requests: Sequence[Request]) -> list[Decision | SekiError]:
         """Makes up to 100 decisions in one call. Each stands for itself: a
@@ -79,7 +84,7 @@ class Client:
         try:
             results = self._ask("/v1/decisions:batch", {"items": [r._json() for r in requests]}, safe)["results"]
         except _NoDecision:
-            return [self._fallback.decide(r) for r in requests]
+            return [(r.fallback or self._fallback).decide(r) for r in requests]
         out: list[Decision | SekiError] = []
         for request, result in zip(requests, results, strict=True):
             error = result.get("error")
@@ -88,10 +93,29 @@ class Client:
             elif error["code"] in _MISUSE:
                 out.append(SekiError(error["code"], error["message"]))
             else:
-                out.append(self._fallback.decide(request))
+                out.append((request.fallback or self._fallback).decide(request))
         return out
 
     def _ask(self, path: str, body: Any, safe: bool) -> Any:
+        """Does not ask at all if nobody has answered for a while. So not every
+        call waits for its whole timeout."""
+        with self._lock:
+            if self._failed >= _PATIENCE:
+                if time.monotonic() < self._until:
+                    raise _NoDecision(again=False)
+                self._until = time.monotonic() + _PAUSE  # the others wait for what this one finds
+        heard = True
+        try:
+            return self._try(path, body, safe)
+        except _NoDecision as e:
+            heard = not e.again
+            raise
+        finally:
+            with self._lock:
+                self._failed = 0 if heard else self._failed + 1
+                self._until = time.monotonic() + _PAUSE
+
+    def _try(self, path: str, body: Any, safe: bool) -> Any:
         """Asks once, and once more if that is safe and the first try failed.
         Both together take at most the timeout."""
         text = json.dumps(body).encode()

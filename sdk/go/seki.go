@@ -23,7 +23,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Options of a client.
@@ -51,7 +51,8 @@ type Client struct {
 	conn     *grpc.ClientConn
 	api      pb.DecisionServiceClient
 	timeout  time.Duration
-	fallback *fallback
+	fallback Fallback
+	silence  silence
 }
 
 // bearer is the credential of every call.
@@ -71,8 +72,7 @@ func (b bearer) RequireTransportSecurity() bool { return !b.plain }
 
 // New returns a client. It connects when it is used first.
 func New(o Options) (*Client, error) {
-	f, err := newFallback(o.Fallback)
-	if err != nil {
+	if err := o.Fallback.check(); err != nil {
 		return nil, err
 	}
 	switch {
@@ -95,7 +95,7 @@ func New(o Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("seki: %w", err)
 	}
-	return &Client{conn, pb.NewDecisionServiceClient(conn), o.Timeout, f}, nil
+	return &Client{conn: conn, api: pb.NewDecisionServiceClient(conn), timeout: o.Timeout, fallback: o.Fallback, silence: silence{start: time.Now()}}, nil
 }
 
 // Close ends the connections.
@@ -103,6 +103,9 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // Decide asks whether a request may go on, and counts it.
 func (c *Client) Decide(ctx context.Context, r Request) (Decision, error) {
+	if err := r.check(); err != nil {
+		return Decision{}, err
+	}
 	var d *pb.DecideResponse
 	err := c.call(ctx, r.ID != "", func(ctx context.Context) (err error) {
 		d, err = c.api.Decide(ctx, r.proto())
@@ -114,12 +117,38 @@ func (c *Client) Decide(ctx context.Context, r Request) (Decision, error) {
 	if misuse := final(ctx, err); misuse != nil {
 		return Decision{}, misuse
 	}
-	return c.fallback.decide(r), nil
+	return c.without(r), nil
+}
+
+// without decides if no node did.
+func (c *Client) without(r Request) Decision {
+	if r.Fallback.mode != "" {
+		return r.Fallback.decide(r)
+	}
+	return c.fallback.decide(r)
 }
 
 // call asks once, and once more if that is safe and the first try failed. Both
-// together take at most the timeout.
+// together take at most the timeout. If nobody has answered for a while, it
+// does not ask at all.
 func (c *Client) call(ctx context.Context, safe bool, ask func(context.Context) error) error {
+	if ctx.Err() == nil && !c.silence.ask() {
+		return errSilence
+	}
+	err := c.try(ctx, safe, ask)
+	switch code := status.Code(err); {
+	case ctx.Err() != nil: // the caller had no time, which says nothing about the nodes
+	case code == codes.Unavailable || code == codes.DeadlineExceeded:
+		c.silence.missed()
+	default:
+		c.silence.heard()
+	}
+	return err
+}
+
+var errSilence = status.Error(codes.Unavailable, "no node has answered for a while")
+
+func (c *Client) try(ctx context.Context, safe bool, ask func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if !safe {

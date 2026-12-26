@@ -9,9 +9,8 @@ import (
 
 // Fallback decides while no node answers.
 type Fallback struct {
-	mode   string
-	limit  int64
-	window time.Duration
+	mode  string
+	local *local
 }
 
 // Open lets everything through.
@@ -22,17 +21,18 @@ func Closed() Fallback { return Fallback{mode: "closed"} }
 
 // Local lets this client alone allow so much in each window, for each set of
 // descriptors. It knows nothing of other clients or of what was used before.
-func Local(limit int64, window time.Duration) Fallback { return Fallback{"local", limit, window} }
+// Each Local counts for itself, so make it once and not for every request.
+func Local(limit int64, length time.Duration) Fallback {
+	return Fallback{"local", &local{limit: limit, length: length, held: map[string]*window{}}}
+}
 
-const (
-	most  = 10_000      // sets of descriptors that Local remembers
-	pause = time.Second // nobody knows when a node is back
-)
+const most = 10_000 // sets of descriptors that Local remembers
 
-type fallback struct {
-	Fallback
-	mu   sync.Mutex
-	held map[string]*window
+type local struct {
+	limit  int64
+	length time.Duration
+	mu     sync.Mutex
+	held   map[string]*window
 }
 
 type window struct {
@@ -40,27 +40,27 @@ type window struct {
 	used int64
 }
 
-func newFallback(f Fallback) (*fallback, error) {
+func (f Fallback) check() error {
 	if f.mode == "" {
-		return nil, errors.New("seki: choose a Fallback: Open, Closed or Local")
+		return errors.New("seki: choose a Fallback: Open, Closed or Local")
 	}
-	if f.mode == "local" && (f.limit < 1 || f.window <= 0) {
-		return nil, errors.New("seki: Local needs a limit and a window")
+	if f.local != nil && (f.local.limit < 1 || f.local.length <= 0) {
+		return errors.New("seki: Local needs a limit and a window")
 	}
-	return &fallback{Fallback: f, held: map[string]*window{}}, nil
+	return nil
 }
 
-func (f *fallback) decide(r Request) Decision {
+func (f Fallback) decide(r Request) Decision {
 	d := Decision{Allowed: f.mode == "open", Reason: NoNode, Degraded: true}
-	if f.mode == "local" {
-		f.local(&d, r)
+	if f.local != nil {
+		f.local.decide(&d, r)
 	} else if !d.Allowed {
 		d.RetryAfter = pause
 	}
 	return d
 }
 
-func (f *fallback) local(d *Decision, r Request) {
+func (f *local) decide(d *Decision, r Request) {
 	name, _ := json.Marshal([]any{r.Namespace, r.Descriptors}) // the order of a map is fixed there
 	cost, now := max(1, r.Cost), time.Now()
 	f.mu.Lock()
@@ -71,7 +71,7 @@ func (f *fallback) local(d *Decision, r Request) {
 			d.RetryAfter = pause // too many callers to tell them apart
 			return
 		}
-		w = &window{ends: now.Add(f.window)}
+		w = &window{ends: now.Add(f.length)}
 		f.held[string(name)] = w
 	}
 	if d.Allowed = cost <= f.limit-w.used; d.Allowed {
@@ -83,7 +83,7 @@ func (f *fallback) local(d *Decision, r Request) {
 }
 
 // forget drops windows that are over, and reports whether there is room.
-func (f *fallback) forget(now time.Time) bool {
+func (f *local) forget(now time.Time) bool {
 	for name, w := range f.held {
 		if !now.Before(w.ends) {
 			delete(f.held, name)

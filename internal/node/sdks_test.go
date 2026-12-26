@@ -29,6 +29,7 @@ type driver struct {
 	out      *json.Decoder
 	url      string
 	fallback string
+	own      string // the fallback of the request
 	folder   string
 	timeout  int    // ms
 	ca       string // PEM
@@ -77,7 +78,7 @@ func (a answered) reply() reply {
 }
 
 func (d driver) ask(token, name string, q any) (a answered, err error) {
-	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, "ca": d.ca, name: q}); err != nil {
+	if err := d.in.Encode(object{"url": d.url, "token": token, "fallback": d.fallback, "timeout_ms": d.timeout, "ca": d.ca, "own": d.own, name: q}); err != nil {
 		return a, err
 	}
 	return a, d.out.Decode(&a)
@@ -126,6 +127,7 @@ func TestSDKs(t *testing.T) {
 			c.run(t, language, d, tokens)
 			if language != "go" { // sdk/go has such tests of its own, over gRPC
 				d.repeats(t)
+				d.pauses(t)
 				d.encrypts(t)
 			}
 			d.example(t, n, tokens["checkout"], language)
@@ -140,6 +142,14 @@ func TestSDKs(t *testing.T) {
 			if err := stop(); err != nil {
 				t.Error(err)
 			}
+			d.fallback, d.own = "closed", "open"
+			if r, err := d.decide(t.Context(), tokens["checkout"], q); err != nil || !r.Allowed || !r.Degraded {
+				t.Errorf("a request with a fallback of its own: %+v %v", r, err)
+			}
+			if all, _, err := d.batch(t.Context(), tokens["checkout"], []question{q}); err != nil || len(all) != 1 || !all[0].Allowed {
+				t.Errorf("a batch with a fallback of its own: %+v %v", all, err)
+			}
+			d.own = ""
 			for d.fallback = range want {
 				for i, allowed := range want[d.fallback] {
 					start := time.Now()
@@ -182,6 +192,11 @@ func (d driver) example(t *testing.T, n *node.Node, token, user string) {
 			t.Fatal(err)
 		}
 	}
+	if r, err := http.Get("http://" + addr + "/login"); err != nil {
+		t.Fatal(err)
+	} else if r.Body.Close(); r.StatusCode != 200 && r.StatusCode != 429 { // the languages share this guest
+		t.Errorf("without a user, the example got %d", r.StatusCode)
+	}
 	for i := range 4 {
 		r, err := http.Get("http://" + addr + "/login?user=" + user)
 		if err != nil {
@@ -192,6 +207,38 @@ func (d driver) example(t *testing.T, n *node.Node, token, user string) {
 			t.Errorf("login %d of the example got %d %v", i, r.StatusCode, r.Header)
 		}
 	}
+}
+
+// pauses asks a node that hangs many times, and again when it is well.
+func (d driver) pauses(t *testing.T) {
+	var asked atomic.Int32
+	var well atomic.Bool
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		_, _ = io.Copy(io.Discard, r.Body) // else the end of the connection is not noticed
+		if !well.Load() {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{"allowed":true,"reason":"WITHIN_QUOTA"}`))
+	}))
+	defer node.Close()
+	d.url, d.timeout = node.URL, 200
+	ask := func(degraded bool) {
+		if r, err := d.decide(t.Context(), "", question{}); err != nil || r.Degraded != degraded {
+			t.Errorf("after %d requests: %+v %v", asked.Load(), r, err)
+		}
+	}
+	for range 50 {
+		ask(true)
+	}
+	if n := asked.Load(); n != 5 {
+		t.Errorf("a node that hangs was asked %d times, want 5", n)
+	}
+	well.Store(true)
+	time.Sleep(time.Second)
+	ask(false)
+	ask(false)
 }
 
 // encrypts sends a token only to a node whose certificate it can check.

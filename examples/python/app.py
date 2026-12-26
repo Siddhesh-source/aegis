@@ -16,7 +16,7 @@ client = seki.Client(
 
 class App(BaseHTTPRequestHandler):
     def do_GET(self):
-        user = parse_qs(urlsplit(self.path).query).get("user", [""])[0]
+        user = parse_qs(urlsplit(self.path).query).get("user", ["guest"])[0]
         decision = client.decide(seki.Request({"tenant": "large", "user": user, "endpoint": "login"}))
         if decision.allowed:
             self.send_response(200)

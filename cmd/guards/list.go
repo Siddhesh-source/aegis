@@ -270,4 +270,6 @@ var guards = []guard{
 		"s.Code, out.OverallCode = envoy.RateLimitResponse_OVER_LIMIT, envoy.RateLimitResponse_OVER_LIMIT", "s.Code = envoy.RateLimitResponse_OVER_LIMIT", "TestEnvoyFields", "./internal/node"},
 	{"Envoy cannot bring limits of its own", "internal/service/envoy.go",
 		"case d.GetLimit() != nil:", "case d.GetLimit() != nil && r == nil:", "TestEnvoyFields", "./internal/node"},
+	{"a client leaves a silent node alone", "sdk/go/pause.go",
+		"if s.failed.Load() < patience {", "if s.failed.Load() >= 0 {", "TestPause", "./sdk/go"},
 }

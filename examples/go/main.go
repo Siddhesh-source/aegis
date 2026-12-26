@@ -27,7 +27,7 @@ func main() {
 
 	login := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "welcome") })
 	protect := limit.HTTP{Client: client, Request: func(r *http.Request) (seki.Request, bool) {
-		return seki.Request{Descriptors: map[string]string{"tenant": "large", "user": r.FormValue("user"), "endpoint": "login"}}, true
+		return seki.Request{Descriptors: map[string]string{"tenant": "large", "user": cmp.Or(r.FormValue("user"), "guest"), "endpoint": "login"}}, true
 	}}
 	http.Handle("/login", protect.Handler(login))
 	server := &http.Server{Addr: "127.0.0.1:" + cmp.Or(os.Getenv("PORT"), "9000"), ReadHeaderTimeout: 5 * time.Second}

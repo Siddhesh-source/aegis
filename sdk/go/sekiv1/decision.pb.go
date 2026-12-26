@@ -659,8 +659,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x13REASON_POLICY_STALE\x10\a2\x96\x01\n" +
 	"\x0fDecisionService\x129\n" +
 	"\x06Decide\x12\x16.seki.v1.DecideRequest\x1a\x17.seki.v1.DecideResponse\x12H\n" +
-	"\vDecideBatch\x12\x1b.seki.v1.DecideBatchRequest\x1a\x1c.seki.v1.DecideBatchResponseBX\n" +
-	" io.github.siddheshsource.seki.v1P\x01Z2github.com/Siddhesh-source/seki/api/seki/v1;sekiv1b\x06proto3"
+	"\vDecideBatch\x12\x1b.seki.v1.DecideBatchRequest\x1a\x1c.seki.v1.DecideBatchResponseBZ\n" +
+	" io.github.siddheshsource.seki.v1P\x01Z4github.com/Siddhesh-source/seki/sdk/go/sekiv1;sekiv1b\x06proto3"
 
 var (
 	file_seki_v1_decision_proto_rawDescOnce sync.Once

@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	seki "github.com/Siddhesh-source/seki/sdk/go"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 type node struct {

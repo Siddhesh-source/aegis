@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // node answers as answer says, and counts how often it was asked.
@@ -96,6 +96,33 @@ func TestRepetition(t *testing.T) {
 		d, err := c.Decide(t.Context(), Request{ID: k.id})
 		if err != nil || d.Degraded != k.degraded || n.asked.Load() != k.asked {
 			t.Errorf("%s: %+v %v after %d requests, want %d", name, d, err, n.asked.Load(), k.asked)
+		}
+	}
+}
+
+// Many calls to a node that hangs cost a few timeouts, not one each.
+func TestPause(t *testing.T) {
+	var well atomic.Bool
+	n := &node{answer: func(ctx context.Context, _ int32) (*pb.DecideResponse, error) {
+		if !well.Load() {
+			<-ctx.Done()
+		}
+		return &pb.DecideResponse{Allowed: true}, ctx.Err()
+	}}
+	c, _ := n.client(t, Closed())
+	for i := range 50 {
+		if d, err := c.Decide(t.Context(), Request{}); err != nil || !d.Degraded {
+			t.Fatalf("call %d: %+v %v", i, d, err)
+		}
+	}
+	if asked := n.asked.Load(); asked != patience {
+		t.Errorf("a node that hangs was asked %d times, want %d", asked, patience)
+	}
+	well.Store(true)
+	time.Sleep(pause)
+	for range 2 {
+		if d, err := c.Decide(t.Context(), Request{}); err != nil || d.Degraded {
+			t.Errorf("after the pause: %+v %v", d, err)
 		}
 	}
 }

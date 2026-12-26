@@ -3,7 +3,7 @@ package seki
 import (
 	"context"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // Result is what became of one item of a batch.
@@ -16,6 +16,9 @@ type Result struct {
 func (c *Client) DecideBatch(ctx context.Context, rs []Request) ([]Result, error) {
 	in, safe := &pb.DecideBatchRequest{Items: make([]*pb.DecideRequest, len(rs))}, true
 	for i, r := range rs {
+		if err := r.check(); err != nil {
+			return nil, err
+		}
 		in.Items[i], safe = r.proto(), safe && r.ID != ""
 	}
 	var out *pb.DecideBatchResponse
@@ -32,13 +35,13 @@ func (c *Client) DecideBatch(ctx context.Context, rs []Request) ([]Result, error
 	for i, r := range rs {
 		switch {
 		case err != nil || i >= len(out.GetResults()):
-			all[i].Decision = c.fallback.decide(r)
+			all[i].Decision = c.without(r)
 		case out.Results[i].GetError() == nil:
 			all[i].Decision = decision(out.Results[i].GetDecision())
 		case isMisuse(out.Results[i].GetError().Code):
 			all[i].Err = &Error{out.Results[i].GetError().Code, out.Results[i].GetError().Message}
 		default:
-			all[i].Decision = c.fallback.decide(r)
+			all[i].Decision = c.without(r)
 		}
 	}
 	return all, nil

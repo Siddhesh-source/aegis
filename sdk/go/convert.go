@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 func (r Request) proto() *pb.DecideRequest {

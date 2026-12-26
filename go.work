@@ -1,0 +1,8 @@
+// The server and the Go SDK are two modules, so that a program with the SDK
+// does not get the libraries of the server. Here they are built together.
+go 1.27.5
+
+use (
+	.
+	./sdk/go
+)

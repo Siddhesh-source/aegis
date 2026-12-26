@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
+
+if TYPE_CHECKING:
+    from .fallback import Fallback
 
 NO_NODE = "NO_NODE"
 """The reason of a decision by the fallback."""
@@ -27,6 +30,7 @@ class Request:
     cost: int = 1
     request_id: str = ""  # makes it safe to ask again, so only then the client does
     namespace: str = ""  # only if the credential is good for several
+    fallback: Fallback | None = None  # instead of the one of the client
 
     def _json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"descriptors": dict(self.descriptors), "cost": self.cost}

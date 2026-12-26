@@ -1,10 +1,10 @@
 # Seki for Go
 
 ```sh
-go get github.com/Siddhesh-source/seki@6088032
+go get github.com/Siddhesh-source/seki/sdk/go@main
 ```
 
-There is no release yet, so this names a commit. `@main` can give you an older one, because the module proxy of Go remembers branches for a while. The SDK is in the same module as the server, and may raise the versions of libraries that you share with it.
+There is no release yet, and the module proxy of Go remembers `@main` for a while. If something is missing, name a commit. The SDK is a module of its own and needs only gRPC.
 
 ```go
 client, err := seki.New(seki.Options{Address: "seki:8081", Token: token, Fallback: seki.Local(5, time.Minute)})
@@ -13,7 +13,7 @@ d, err := client.Decide(ctx, seki.Request{Descriptors: map[string]string{"tenant
 ```
 
 - **One client for the program.** Goroutines can share it. It uses gRPC, and all addresses of a DNS name in turn.
-- **The fallback decides while no node answers:** `Open()`, `Closed()`, or `Local(...)`, a limit of this client alone. Such a decision is `Degraded`.
+- **The fallback decides while no node answers:** `Open()`, `Closed()`, or `Local(...)`, a limit of this client alone. Such a decision is `Degraded`. A `Request` can bring its own `Fallback`. Make a `Local` once, because it counts.
 - **Set `ID` if a repetition must not count twice.** Only then does the client ask again, once, within the same `Timeout`.
 - **An error is a misuse,** such as a wrong token, or means that `ctx` was cancelled.
 - **Client certificate:** `TLS` takes a `tls.Config`.

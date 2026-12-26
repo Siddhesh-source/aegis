@@ -20,7 +20,7 @@ if (!decision.allowed) {
 ```
 
 - **One client for the program.** It keeps its connections.
-- **`fallback` decides while no node answers:** `open`, `closed`, or `local`, a limit of this process alone. Such a decision is `degraded`.
+- **`fallback` decides while no node answers:** `open`, `closed`, or `local`, a limit of this process alone. Such a decision is `degraded`. A request can bring its own `fallback`. Make a `local` once, because it counts.
 - **Set a `requestId` if a repetition must not count twice.** Only then does the client ask again, once, within the same `timeoutMs`.
 - **`SekiError` is a misuse,** such as a wrong token. Trying again does not help.
 - **To give up early,** pass an `AbortSignal` as the second argument.
