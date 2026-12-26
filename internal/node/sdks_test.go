@@ -6,8 +6,10 @@ import (
 	"encoding/pem"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -15,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Siddhesh-source/seki/internal/node"
 	"github.com/Siddhesh-source/seki/internal/testenv"
 )
 
@@ -26,6 +29,7 @@ type driver struct {
 	out      *json.Decoder
 	url      string
 	fallback string
+	folder   string
 	timeout  int    // ms
 	ca       string // PEM
 }
@@ -56,7 +60,7 @@ func installed(t *testing.T, language string) driver {
 			t.Error(err)
 		}
 	})
-	return driver{t: t, in: json.NewEncoder(in), out: json.NewDecoder(out), fallback: "closed", timeout: 5000}
+	return driver{t: t, folder: folder, in: json.NewEncoder(in), out: json.NewDecoder(out), fallback: "closed", timeout: 5000}
 }
 
 type answered struct {
@@ -108,7 +112,7 @@ func TestSDKs(t *testing.T) {
 	c := readContract(t)
 	s := prepare(t, testenv.Redis(t).Addr)
 	tokens := c.clients(s)
-	for _, language := range []string{"python", "typescript", "java"} {
+	for _, language := range []string{"go", "python", "typescript", "java"} {
 		n := s.start()
 		stop := sync.OnceValue(n.Stop)
 		t.Cleanup(func() { _ = stop() }) // a failure is found below
@@ -116,9 +120,15 @@ func TestSDKs(t *testing.T) {
 			t.Parallel()
 			d := installed(t, language)
 			d.url = "http://" + n.REST
+			if language == "go" {
+				d.url = n.GRPC
+			}
 			c.run(t, language, d, tokens)
-			d.repeats(t)
-			d.encrypts(t)
+			if language != "go" { // sdk/go has such tests of its own, over gRPC
+				d.repeats(t)
+				d.encrypts(t)
+			}
+			d.example(t, n, tokens["checkout"], language)
 			d.timeout = 1000
 			q := question{ID: "loss-" + language, Descriptors: map[string]string{"tenant": "large"}}
 			want := map[string][3]bool{"open": {true, true, true}, "closed": {}, "local": {true, true, false}}
@@ -149,20 +159,55 @@ func TestSDKs(t *testing.T) {
 	}
 }
 
+// example runs the application of the guide. Its fourth login is refused.
+func (d driver) example(t *testing.T, n *node.Node, token, user string) {
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	c := exec.CommandContext(t.Context(), filepath.Join(d.folder, "app"))
+	c.Stderr = t.Output()
+	c.Env = append(os.Environ(), "PORT="+portOf(addr), "SEKI_URL=http://"+n.REST, "SEKI_GRPC="+n.GRPC, "SEKI_TOKEN="+token)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if c, err := net.Dial("tcp", addr); err == nil {
+			c.Close()
+			break
+		} else if time.Now().After(end) {
+			t.Fatal(err)
+		}
+	}
+	for i := range 4 {
+		r, err := http.Get("http://" + addr + "/login?user=" + user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if refused := i == 3; (r.StatusCode == 429) != refused || (r.StatusCode == 200) == refused || (r.Header.Get("Retry-After") != "") != refused || (r.Header.Get("Cache-Control") == "no-store") != refused {
+			t.Errorf("login %d of the example got %d %v", i, r.StatusCode, r.Header)
+		}
+	}
+}
+
 // encrypts sends a token only to a node whose certificate it can check.
 func (d driver) encrypts(t *testing.T) {
 	var tokens atomic.Int32
-	node := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "Bearer secret" {
 			tokens.Add(1)
 		}
 		_, _ = w.Write([]byte(`{"allowed":true,"reason":"WITHIN_QUOTA"}`))
 	}))
-	node.Config.ErrorLog = log.New(io.Discard, "", 0) // of the client that hangs up
-	node.StartTLS()
-	defer node.Close()
-	d.url = node.URL
-	for i, ca := range []string{"", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: node.Certificate().Raw}))} {
+	server.Config.ErrorLog = log.New(io.Discard, "", 0) // of the client that hangs up
+	server.StartTLS()
+	defer server.Close()
+	d.url = server.URL
+	for i, ca := range []string{"", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))} {
 		d.ca = ca
 		if r, err := d.decide(t.Context(), "secret", question{}); err != nil || r.Degraded != (ca == "") || tokens.Load() != int32(i) {
 			t.Errorf("with the CA %q: %+v %v, and %d tokens arrived", ca, r, err, tokens.Load())
@@ -175,7 +220,7 @@ func (d driver) encrypts(t *testing.T) {
 func (d driver) repeats(t *testing.T) {
 	var mu sync.Mutex
 	asked := map[string]int{}
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		text, _ := io.ReadAll(r.Body)
 		var q question
 		_ = json.Unmarshal(text, &q)
@@ -195,8 +240,8 @@ func (d driver) repeats(t *testing.T) {
 			_, _ = w.Write([]byte(`{"allowed":true,"reason":"WITHIN_QUOTA","new_field":1}`))
 		}
 	}))
-	defer node.Close()
-	d.url, d.timeout = node.URL, 400
+	defer server.Close()
+	d.url, d.timeout = server.URL, 400
 	for _, k := range []struct {
 		name, id string
 		asked    int

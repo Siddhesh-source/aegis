@@ -2,6 +2,7 @@ package node_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"testing"
 	"time"
@@ -13,10 +14,11 @@ import (
 type overSDK struct {
 	t    *testing.T
 	addr string
+	tls  *tls.Config
 }
 
 func (o overSDK) client(token string) *seki.Client {
-	c, err := seki.New(seki.Options{Address: o.addr, Token: token, Plaintext: true, Fallback: seki.Closed(), Timeout: 5 * time.Second})
+	c, err := seki.New(seki.Options{Address: o.addr, Token: token, TLS: o.tls, Plaintext: o.tls == nil, Fallback: seki.Closed(), Timeout: 5 * time.Second})
 	if err != nil {
 		o.t.Fatal(err)
 	}
@@ -47,7 +49,11 @@ func (q question) sdk() seki.Request {
 }
 
 func (o overSDK) decide(ctx context.Context, token string, q question) (reply, error) {
-	return fromSDK(o.client(token).Decide(ctx, q.sdk()))
+	d, err := o.client(token).Decide(ctx, q.sdk())
+	if d.Reason == seki.NoNode {
+		return reply{}, errors.New("no node")
+	}
+	return fromSDK(d, err)
 }
 
 func (o overSDK) batch(ctx context.Context, token string, qs []question) ([]reply, reply, error) {
