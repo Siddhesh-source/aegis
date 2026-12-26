@@ -258,4 +258,8 @@ var guards = []guard{
 		"!slices.Contains(o.Namespaces, \"*\") && !slices.Contains(o.Namespaces, namespace)", "false", "TestRoles", "./internal/control"},
 	{"policies that are too old do not decide", "internal/decision/release.go",
 		"time.Since(r.Confirmed()) > most", "most < 0", "TestOldPolicies", "./internal/decision"},
+	{"a client asks again only with a request ID", "sdk/go/seki.go",
+		"if !safe {", "if !safe && c == nil {", "TestRepetition", "./sdk/go"},
+	{"a client says that a fallback decided", "sdk/go/fallback.go",
+		"Reason: NoNode, Degraded: true", "Reason: NoNode", "TestAllNodesGone", "./sdk/go"},
 }
