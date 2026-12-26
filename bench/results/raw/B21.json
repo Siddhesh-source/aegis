@@ -1,0 +1,200 @@
+[
+  {
+    "with_shares": {
+      "fairness_index": 0.9924432543752325,
+      "admitted_of_what_the_limit_allows": 0.9627045109340214,
+      "admitted_for_each_tenant": [
+        2582,
+        1987,
+        1987,
+        1987,
+        1987,
+        3973,
+        3974,
+        3974,
+        5959,
+        5959
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.9599490993483,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 34369,
+        "seconds": 20.000274325,
+        "p50_ns": 743000,
+        "p95_ns": 1087000,
+        "p99_ns": 1359000,
+        "p999_ns": 2239000,
+        "max_ns": 8771663,
+        "late_p99_ns": 427000,
+        "violations": []
+      }
+    },
+    "without_shares": {
+      "fairness_index": 0.37530476319652506,
+      "admitted_of_what_the_limit_allows": 0.9999352402045234,
+      "admitted_for_each_tenant": [
+        12329,
+        1445,
+        1354,
+        1362,
+        1515,
+        2757,
+        2802,
+        2932,
+        4634,
+        4568
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.9732096837974,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 35698,
+        "seconds": 20.000183497,
+        "p50_ns": 607000,
+        "p95_ns": 831000,
+        "p99_ns": 1015000,
+        "p999_ns": 1375000,
+        "max_ns": 2441313,
+        "late_p99_ns": 279000,
+        "violations": []
+      }
+    }
+  },
+  {
+    "with_shares": {
+      "fairness_index": 0.9924961135205945,
+      "admitted_of_what_the_limit_allows": 0.963496209793215,
+      "admitted_for_each_tenant": [
+        2582,
+        1988,
+        1988,
+        1989,
+        1989,
+        3977,
+        3977,
+        3977,
+        5965,
+        5965
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.983482237438,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 34397,
+        "seconds": 20.000113136,
+        "p50_ns": 743000,
+        "p95_ns": 1119000,
+        "p99_ns": 1615000,
+        "p999_ns": 14719000,
+        "max_ns": 36619874,
+        "late_p99_ns": 439000,
+        "violations": []
+      }
+    },
+    "without_shares": {
+      "fairness_index": 0.3836810548639663,
+      "admitted_of_what_the_limit_allows": 0.999931744187999,
+      "admitted_for_each_tenant": [
+        12249,
+        1585,
+        1591,
+        1417,
+        1415,
+        3031,
+        2827,
+        2788,
+        4249,
+        4546
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.9624903078475,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 35698,
+        "seconds": 20.000256919,
+        "p50_ns": 615000,
+        "p95_ns": 847000,
+        "p99_ns": 1055000,
+        "p999_ns": 1455000,
+        "max_ns": 3776940,
+        "late_p99_ns": 287000,
+        "violations": []
+      }
+    }
+  },
+  {
+    "with_shares": {
+      "fairness_index": 0.9925364749385472,
+      "admitted_of_what_the_limit_allows": 0.9640045022078956,
+      "admitted_for_each_tenant": [
+        2582,
+        1990,
+        1990,
+        1990,
+        1990,
+        3979,
+        3979,
+        3980,
+        5968,
+        5968
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.9074151376944,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 34416,
+        "seconds": 20.000634163,
+        "p50_ns": 751000,
+        "p95_ns": 1103000,
+        "p99_ns": 1391000,
+        "p999_ns": 2015000,
+        "max_ns": 4370579,
+        "late_p99_ns": 423000,
+        "violations": []
+      }
+    },
+    "without_shares": {
+      "fairness_index": 0.38213078029629155,
+      "admitted_of_what_the_limit_allows": 0.9989025627092483,
+      "admitted_for_each_tenant": [
+        12259,
+        1517,
+        1547,
+        1505,
+        1372,
+        3087,
+        2823,
+        2759,
+        4289,
+        4503
+      ],
+      "report": {
+        "offered": 2920,
+        "achieved": 2919.984652268669,
+        "sent": 58400,
+        "failed": 0,
+        "failures": {},
+        "admitted": 35661,
+        "seconds": 20.000105122,
+        "p50_ns": 631000,
+        "p95_ns": 927000,
+        "p99_ns": 1823000,
+        "p999_ns": 26367000,
+        "max_ns": 123502612,
+        "late_p99_ns": 339000,
+        "violations": []
+      }
+    }
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "target": "B22",
+  "commit": "a3dad2fd86e3f8fff3f2165fbb8a2611b3995e56",
+  "date": "2026-12-26",
+  "machine": "AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5",
+  "topology": "2 nodes, 1 Redis 8.12.2 and the simulated services of B22, all on one machine",
+  "command": "go run ./cmd/compete -machine AMD Ryzen 7 7435HS, 16 threads, 12 GB of 24 GB for Linux; Ubuntu 24.04 in WSL 2 on Windows 11; Go 1.27.5 -topology 2 nodes, 1 Redis 8.12.2 and the simulated services of B22, all on one machine",
+  "offered": 3600,
+  "runs": [
+    1.3662441627751833,
+    1.3639853137516689,
+    1.3653782072642453
+  ],
+  "raw": "bench/results/raw/B22.json"
+}

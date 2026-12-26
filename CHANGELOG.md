@@ -5,6 +5,7 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 ## Unreleased
 
 ### Added
+- Limits across regions, limits that follow signals of the service behind them, and weighted shares with reserves.
 - Budgets for hot keys (the `leased` profile), a memory of refusals, and limits on work in progress over REST and gRPC.
 - A control plane: versions of policies, shadow, canary, rollback, simulation, roles, an audit log, and `sekictl`.
 - `policy_version` in every decision, and `max_age` for policies.

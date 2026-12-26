@@ -1,0 +1,181 @@
+[
+  {
+    "regions": "simulated: two nodes on one machine, each with a Redis of its own; the second one reaches the coordinator with a delay",
+    "reports": [
+      {
+        "offered": 200,
+        "achieved": 199.9955235651946,
+        "sent": 8000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 3411,
+        "seconds": 40.000895307,
+        "p50_ns": 1775000,
+        "p95_ns": 24575000,
+        "p99_ns": 446463000,
+        "p999_ns": 1007615000,
+        "max_ns": 1010033918,
+        "late_p99_ns": 1071000,
+        "violations": []
+      },
+      {
+        "offered": 200,
+        "achieved": 198.7360714692329,
+        "sent": 8000,
+        "failed": 14,
+        "failures": {
+          "rpc error: code = ResourceExhausted desc = too many decisions wait for a backend": 14
+        },
+        "admitted": 2058,
+        "seconds": 40.183948193,
+        "p50_ns": 1567000,
+        "p95_ns": 520191000,
+        "p99_ns": 696319000,
+        "p999_ns": 1007615000,
+        "max_ns": 1054871068,
+        "late_p99_ns": 1183000,
+        "violations": []
+      }
+    ],
+    "refused_without_the_coordinator": 8063,
+    "events": [
+      "2.0s to 3.5s: regions 1 cut off",
+      "5.5s to 7.0s: regions 0 cut off",
+      "9.0s to 10.5s: regions 0 1 cut off",
+      "12.5s to 14.0s: regions 1 cut off",
+      "16.0s to 17.5s: regions 0 cut off",
+      "19.5s to 21.0s: regions 0 1 cut off",
+      "23.0s to 24.5s: regions 1 cut off",
+      "26.5s to 28.0s: regions 0 cut off",
+      "30.0s to 31.5s: regions 0 1 cut off",
+      "33.5s to 35.0s: regions 1 cut off",
+      "37.0s to 38.5s: regions 0 cut off"
+    ],
+    "admitted_in_each_window": [
+      656,
+      654,
+      656,
+      655
+    ],
+    "window_limit": 666,
+    "violations": []
+  },
+  {
+    "regions": "simulated: two nodes on one machine, each with a Redis of its own; the second one reaches the coordinator with a delay",
+    "reports": [
+      {
+        "offered": 200,
+        "achieved": 200,
+        "sent": 8000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 3489,
+        "seconds": 40,
+        "p50_ns": 2815000,
+        "p95_ns": 7743000,
+        "p99_ns": 121855000,
+        "p999_ns": 331775000,
+        "max_ns": 456217845,
+        "late_p99_ns": 1167000,
+        "violations": []
+      },
+      {
+        "offered": 200,
+        "achieved": 199.495072181963,
+        "sent": 8000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 1950,
+        "seconds": 40.101241161,
+        "p50_ns": 1455000,
+        "p95_ns": 417791000,
+        "p99_ns": 520191000,
+        "p999_ns": 540671000,
+        "max_ns": 626281554,
+        "late_p99_ns": 1151000,
+        "violations": []
+      }
+    ],
+    "refused_without_the_coordinator": 8043,
+    "events": [
+      "2.0s to 3.5s: regions 1 cut off",
+      "5.5s to 7.0s: regions 0 cut off",
+      "9.0s to 10.5s: regions 0 1 cut off",
+      "12.5s to 14.0s: regions 1 cut off",
+      "16.0s to 17.5s: regions 0 cut off",
+      "19.5s to 21.0s: regions 0 1 cut off",
+      "23.0s to 24.5s: regions 1 cut off",
+      "26.5s to 28.0s: regions 0 cut off",
+      "30.0s to 31.5s: regions 0 1 cut off",
+      "33.5s to 35.0s: regions 1 cut off",
+      "37.0s to 38.5s: regions 0 cut off"
+    ],
+    "admitted_in_each_window": [
+      648,
+      650,
+      648,
+      649
+    ],
+    "window_limit": 666,
+    "violations": []
+  },
+  {
+    "regions": "simulated: two nodes on one machine, each with a Redis of its own; the second one reaches the coordinator with a delay",
+    "reports": [
+      {
+        "offered": 200,
+        "achieved": 200,
+        "sent": 8000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 3609,
+        "seconds": 40,
+        "p50_ns": 4159000,
+        "p95_ns": 9727000,
+        "p99_ns": 71679000,
+        "p999_ns": 147455000,
+        "max_ns": 220640361,
+        "late_p99_ns": 1167000,
+        "violations": []
+      },
+      {
+        "offered": 200,
+        "achieved": 199.49205825869015,
+        "sent": 8000,
+        "failed": 0,
+        "failures": {},
+        "admitted": 1937,
+        "seconds": 40.10184701,
+        "p50_ns": 943000,
+        "p95_ns": 368639000,
+        "p99_ns": 520191000,
+        "p999_ns": 524287000,
+        "max_ns": 531095292,
+        "late_p99_ns": 1071000,
+        "violations": []
+      }
+    ],
+    "refused_without_the_coordinator": 7930,
+    "events": [
+      "2.0s to 3.5s: regions 1 cut off",
+      "5.5s to 7.0s: regions 0 cut off",
+      "9.0s to 10.5s: regions 0 1 cut off",
+      "12.5s to 14.0s: regions 1 cut off",
+      "16.0s to 17.5s: regions 0 cut off",
+      "19.5s to 21.0s: regions 0 1 cut off",
+      "23.0s to 24.5s: regions 1 cut off",
+      "26.5s to 28.0s: regions 0 cut off",
+      "30.0s to 31.5s: regions 0 1 cut off",
+      "33.5s to 35.0s: regions 1 cut off",
+      "37.0s to 38.5s: regions 0 cut off"
+    ],
+    "admitted_in_each_window": [
+      652,
+      653,
+      654,
+      655
+    ],
+    "window_limit": 666,
+    "violations": []
+  }
+]
