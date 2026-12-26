@@ -16,6 +16,8 @@ export interface Options {
 
 const misuse = new Set(["INVALID_REQUEST", "UNAUTHENTICATED", "FORBIDDEN", "REQUEST_ID_CONFLICT"]);
 const passing = new Set(["UNAVAILABLE", "DEADLINE_EXCEEDED"]);
+const patience = 5; // calls in a row that nobody answers
+const pause = 1000; // ms without asking after that; then one call asks
 const idle = 50_000; // ms; a node closes a connection after 60 s
 
 /** again says whether another try can help. */
@@ -38,6 +40,8 @@ export class Client {
   readonly #options: Options;
   readonly #timeout: number;
   readonly #agent: http.Agent;
+  #failed = 0; // calls in a row that nobody answered
+  #until = 0; // the end of a pause
 
   /**
    * url is the REST interface, as https://seki:8080. With http nothing is
@@ -90,10 +94,35 @@ export class Client {
   }
 
   /**
+   * Does not ask at all if nobody has answered for a while. So not every call
+   * waits for its whole timeout.
+   */
+  async #ask(path: string, what: unknown, safe: boolean, signal?: AbortSignal): Promise<unknown> {
+    signal?.throwIfAborted();
+    if (this.#failed >= patience) {
+      if (performance.now() < this.#until) throw new NoDecision(false);
+      this.#until = performance.now() + pause; // the others wait for what this one finds
+    }
+    try {
+      const answer = await this.#try(path, what, safe, signal);
+      this.#failed = 0;
+      return answer;
+    } catch (e) {
+      if (e instanceof NoDecision && e.again) {
+        this.#failed++;
+        this.#until = performance.now() + pause;
+      } else if (!signal?.aborted) {
+        this.#failed = 0;
+      }
+      throw e;
+    }
+  }
+
+  /**
    * Asks once, and once more if that is safe and the first try failed. Both
    * together take at most the timeout.
    */
-  async #ask(path: string, what: unknown, safe: boolean, signal?: AbortSignal): Promise<unknown> {
+  async #try(path: string, what: unknown, safe: boolean, signal?: AbortSignal): Promise<unknown> {
     const text = JSON.stringify(what);
     const end = performance.now() + this.#timeout;
     if (safe) {
