@@ -144,7 +144,13 @@ func (b *Backend) Thaw(t testing.TB) {
 // back.
 func (b *Backend) ShiftClock(t testing.TB, d time.Duration) {
 	t.Helper()
-	must(t, "shift the clock", b.server.CopyToContainer(t.Context(), fmt.Appendf(nil, "%+f\n", d.Seconds()), "/clock", 0o644))
+	// The server reads the file all the time, so it must never see half of it.
+	must(t, "shift the clock", b.server.CopyToContainer(t.Context(), fmt.Appendf(nil, "%+f\n", d.Seconds()), "/clock.new", 0o644))
+	code, _, err := b.server.Exec(t.Context(), []string{"mv", "/clock.new", "/clock"})
+	must(t, "shift the clock", err)
+	if code != 0 {
+		t.Fatalf("shift the clock: mv ended with %d", code)
+	}
 }
 
 // RedisCluster starts three primaries, each with one replica, and returns
