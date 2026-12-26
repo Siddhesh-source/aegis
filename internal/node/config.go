@@ -73,7 +73,7 @@ func ReadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Timeout: policy.Duration(time.Second), MaxInFlight: 256 * runtime.GOMAXPROCS(0), Drain: policy.Duration(5 * time.Second)}
+	c := &Config{Timeout: policy.Duration(time.Second), MaxInFlight: 64 * runtime.GOMAXPROCS(0), Drain: policy.Duration(5 * time.Second)}
 	c.Listen.REST, c.Listen.GRPC, c.Listen.Admin = ":8080", ":8081", "127.0.0.1:9090"
 	d := json.NewDecoder(bytes.NewReader(text))
 	d.DisallowUnknownFields()
