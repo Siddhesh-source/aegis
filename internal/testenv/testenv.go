@@ -140,6 +140,24 @@ func (b *Backend) Thaw(t testing.TB) {
 	must(t, "thaw", err)
 }
 
+// Kill ends the server at once. What it did not write down is lost.
+func (b *Backend) Kill(t testing.TB) {
+	t.Helper()
+	c := docker(t)
+	defer c.Close()
+	_, err := c.ContainerKill(t.Context(), b.server.GetContainerID(), client.ContainerKillOptions{Signal: "KILL"})
+	must(t, "kill", err)
+}
+
+// Start starts a server that was killed.
+func (b *Backend) Start(t testing.TB) {
+	t.Helper()
+	c := docker(t)
+	defer c.Close()
+	_, err := c.ContainerStart(t.Context(), b.server.GetContainerID(), client.ContainerStartOptions{})
+	must(t, "start again", err)
+}
+
 // Config changes a setting of a running Redis.
 func (b *Backend) Config(t testing.TB, name, value string) {
 	t.Helper()

@@ -60,6 +60,7 @@ func TestOutageUnderLoad(t *testing.T) {
 		"cut off": {func() { b.Cut(t) }, func() { b.Join(t) }},
 		"frozen":  {func() { b.Freeze(t) }, func() { b.Thaw(t) }},
 		"slow":    {func() { b.Slow(t, time.Second) }, func() { b.Slow(t, 0) }},
+		"killed":  {func() { b.Kill(t) }, func() { b.Start(t) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.start()
