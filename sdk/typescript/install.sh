@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the package, installs it in an empty project in the folder $1, and
-# puts a program called run there for internal/node/sdks_test.go.
+# puts two programs there for internal/node/sdks_test.go: run and app.
 set -eu
 from=$(cd "$(dirname "$0")" && pwd)
 mkdir "$1/source"
@@ -10,6 +10,7 @@ rm -r "$1/source"
 cd "$1"
 npm init -y > /dev/null
 npm install --silent --no-audit --no-fund ./*.tgz
-cp "$from/driver.mjs" .
+cp "$from/driver.mjs" "$from/../../examples/typescript/app.mjs" .
 printf '#!/bin/sh\nexec node "%s/driver.mjs"\n' "$1" > run
-chmod +x run
+printf '#!/bin/sh\nexec node "%s/app.mjs"\n' "$1" > app
+chmod +x run app
