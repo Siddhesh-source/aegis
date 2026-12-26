@@ -103,7 +103,7 @@ func TestContract(t *testing.T) {
 	n := s.running()
 	web := overREST(t, n, nil)
 	web.check = follows(t, "openapi.yaml")
-	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil), "Go": overSDK{t, n.GRPC}} {
+	for name, over := range map[string]asker{"REST": web, "gRPC": overGRPC(t, n, nil), "Go": overSDK{t, n.GRPC, nil}} {
 		t.Run(name, func(t *testing.T) { c.run(t, name, over, tokens) })
 	}
 }
