@@ -143,6 +143,8 @@ var guards = []guard{
 		`Code: Forbidden, Text: fmt.Sprint("exists: ", s.engines[q.Namespace] != nil)`, "TestNamespacesAreSeparate", nodeTests},
 	{"equal keys in a batch keep their order", serviceFile,
 		"before = append(before, b)", "_ = b", "TestBatchKeepsItsOrder", ""},
+	{"a batch asks the clock whether time is over", serviceFile,
+		" || !time.Now().Before(end)", " || end.IsZero()", "TestBatchOutOfTime", ""},
 	{"decisions under way are limited", serviceFile,
 		"s.running.Add(int64(n)) > s.most", "s.running.Add(int64(n)) < 0", "TestNoDecision", nodeTests},
 	{"a broken backend is not a decision", serviceFile,

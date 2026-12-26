@@ -170,7 +170,9 @@ func (s *Service) batch(ctx context.Context, in call, c *Client, qs []Question) 
 			for _, b := range before {
 				<-b // ends in time: every decision has the deadline of the batch
 			}
-			if limited.Err() != nil {
+			// Ask the clock: a connection can notice the deadline a moment before
+			// the context does.
+			if end, _ := limited.Deadline(); limited.Err() != nil || !time.Now().Before(end) {
 				out[i] = Outcome{Err: &Error{Code: Deadline, Text: "the batch ran out of time; this item did not count"}}
 				s.tel.record(in, namespace, nil, out[i])
 				return

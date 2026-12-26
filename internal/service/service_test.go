@@ -140,6 +140,27 @@ func TestBatchKeepsItsOrder(t *testing.T) {
 	}
 }
 
+// late is a context whose time is over, but whose timer has not fired yet.
+type late struct{ context.Context }
+
+func (late) Deadline() (time.Time, bool) { return time.Now().Add(-time.Millisecond), true }
+
+// What was not tried has not counted, and says so.
+func TestBatchOutOfTime(t *testing.T) {
+	s, _ := real(t)
+	c := &Client{Name: "c", Namespaces: []string{"shop"}}
+	q := Question{Descriptors: map[string]string{"t": "late"}, Cost: 1}
+	all, err := s.batch(late{t.Context()}, arrive("test", trace.SpanContext{}), c, []Question{q, q})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, o := range all {
+		if o.Err == nil || o.Err.Code != Deadline {
+			t.Errorf("item %d: %+v", i, o)
+		}
+	}
+}
+
 // real is a service with a Redis.
 func real(f testing.TB) (*Service, string) {
 	b, err := storage.OpenRedis(f.Context(), storage.RedisOptions{Addrs: []string{testenv.Redis(f).Addr}, Pool: 8, Timeout: time.Second})
