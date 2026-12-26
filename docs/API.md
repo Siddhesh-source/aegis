@@ -60,6 +60,8 @@ The top level describes the limit that decides: when refused, the one with the l
 
 An error means that there is **no decision**. A backend that is away is no error: the failure mode of each policy decides, and the answer is `degraded`.
 
+**From memory:** a node remembers for up to a second who was refused. Such an answer lists only the limits that refuse.
+
 **Two things at once:** if one limit is used up and another cannot be asked, the reason is `QUOTA_EXCEEDED` and `degraded` is true. `remaining` of a degraded limit is 0 if nobody knows it. In mode `local`, the numbers are those of one node.
 
 REST errors are `application/problem+json` with `code` and `correlation_id`. gRPC errors carry a `google.rpc.ErrorInfo` with the code as `reason` and the domain `seki`. A gRPC message above 1 MiB is refused by gRPC itself, without that.

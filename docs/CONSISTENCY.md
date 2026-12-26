@@ -30,6 +30,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 |---|---|
 | Healthy, exact algorithm | 0 |
 | Healthy, sliding window counter | 0. It may refuse up to 1/32 of a window too long ([`ALGORITHMS.md`](ALGORITHMS.md) §4) |
+| Healthy, a refusal that a node remembers | 0. It may refuse up to 1 second too long after a refund (§5) |
 | Redis failover | What was admitted in the lost moments, for each key. In 20 failovers under load, 16 lost nothing; the worst lost 321 decisions, at most 11 for one key ([raw](../bench/results/raw/redis-failover.json)). Another network or load gives other numbers |
 | Redis lost everything | One fresh limit for each key |
 | Local fallback | Sum of the shares given to the nodes and SDKs |
@@ -78,6 +79,8 @@ A check timed out. It may or may not have counted.
 | `open` | Allows, and records it | Unlimited traffic |
 | `closed` | Does not allow | Refuses good callers |
 | `local` | Applies a set share in memory | Not a global limit, and never reported as one. It starts empty: beside what the backend had counted, each node may give out its share |
+
+**A refusal is remembered** by the node that saw it, until the caller may come back, and for at most a second. Until then the node refuses the same limit without asking. It never allows from memory. Only a refund or a loss of state can make such a refusal needless, and then for at most that second.
 
 **Never confused:** a caller who used up a quota gets `QUOTA_EXCEEDED`. A caller refused because Seki is broken gets `BACKEND_UNAVAILABLE`.
 

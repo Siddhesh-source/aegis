@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -71,11 +72,11 @@ type Decision struct {
 	Version  int64 // of the policies
 	Allowed  bool
 	Reason   Reason
-	Repeated bool  // this ID was decided before
-	Degraded bool  // at least one limit could not be asked
-	Cause    error // why, for the log
-	Created  int64 // limits that started with this request
-	Limits   []Limit
+	Repeated bool    // this ID was decided before
+	Degraded bool    // at least one limit could not be asked
+	Cause    error   // why, for the log
+	Created  int64   // limits that started with this request
+	Limits   []Limit // without those that nobody asked, after a refusal
 }
 
 // Engine decides with one set of policies.
@@ -270,10 +271,14 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 		}
 		for i, m := range p.members {
 			a, c := p.answer.Limits[i], counted[m]
+			if a.Unasked {
+				continue
+			}
 			d.Limits[m] = Limit{Policy: c.Policy.ID, Rule: c.Rule, Allowed: a.Allowed, Capacity: c.Limit.Capacity(),
 				Remaining: a.Remaining, Retry: time.Duration(a.Retry) * time.Microsecond, Reset: time.Duration(a.Reset) * time.Microsecond, At: time.UnixMicro(a.At)}
 		}
 	}
+	d.Limits = slices.DeleteFunc(d.Limits, func(l Limit) bool { return l.Policy == "" })
 	return d, nil
 }
 
@@ -361,6 +366,7 @@ func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
 		if id != "" {
 			p.request.Record = e.policies.Record(p.request.Counts[0].Key, id)
 			p.request.Asks = e.policies.Asks(counted, r.Cost)
+			p.request.Own = r.ID == ""
 		}
 	}
 	return parts, nil

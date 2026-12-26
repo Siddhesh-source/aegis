@@ -272,4 +272,8 @@ var guards = []guard{
 		"case d.GetLimit() != nil:", "case d.GetLimit() != nil && r == nil:", "TestEnvoyFields", "./internal/node"},
 	{"a client leaves a silent node alone", "sdk/go/pause.go",
 		"if s.failed.Load() < patience {", "if s.failed.Load() >= 0 {", "TestPause", "./sdk/go"},
+	{"a remembered refusal ends in time", "internal/resilience/refusals.go",
+		"min(longest, time.Duration(l.Retry)*time.Microsecond)", "time.Duration(l.Retry)*time.Microsecond", "TestRefusals", "./internal/resilience"},
+	{"a refusal says nothing about a smaller cost", "internal/resilience/refusals.go",
+		"r.Cost < k.cost || ", "", "TestRefusals", "./internal/resilience"},
 }
