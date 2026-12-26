@@ -360,8 +360,9 @@ func TestRestartUnderLoad(t *testing.T) {
 	other := [2]asker{overREST(t, steady, nil), overGRPC(t, steady, nil)}
 	var current atomic.Pointer[pair]
 	current.Store(open())
-	var admitted, unanswered atomic.Int64
+	var admitted, unanswered, asked atomic.Int64
 	stop := constantly(t, 16, func(i int64) error {
+		asked.Add(1)
 		q := question{ID: fmt.Sprint("r", i), Descriptors: map[string]string{"tenant": fmt.Sprint("t", i%500)}}
 		d, err := current.Load().over[i%2].decide(t.Context(), token, q)
 		if err != nil { // the connection was closed before the node took the request
@@ -376,20 +377,22 @@ func TestRestartUnderLoad(t *testing.T) {
 		}
 		return err
 	})
-	for range 5 {
+	for i := range int64(5) {
+		// Each node has work to do before it goes, however slow the machine is.
+		until(t, "the node is busy", func() bool { return asked.Load() >= 300*(i+1) || t.Failed() })
 		before, after := current.Load().node, open()
 		current.Store(after)
 		if err := before.Stop(); err != nil {
 			t.Errorf("stop: %v", err)
 		}
 	}
-	asked := stop()
+	stop()
 	if err := current.Load().node.Stop(); err != nil {
 		t.Error(err)
 	}
-	t.Logf("%d requests, %d of them asked a second node", asked, unanswered.Load())
-	if asked < 1000 {
-		t.Errorf("only %d requests, so this shows little", asked)
+	t.Logf("%d requests, %d of them asked a second node", asked.Load(), unanswered.Load())
+	if asked.Load() < 1000 {
+		t.Errorf("only %d requests, so this shows little", asked.Load())
 	}
 	// What is left of each limit shows how much has counted.
 	var counted int64
