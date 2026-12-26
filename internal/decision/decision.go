@@ -133,6 +133,7 @@ type Plan struct {
 	known   Decision // the answer, if nothing has to count
 
 	version int64
+	old     bool   // nobody knows whether these are still the policies
 	trial   *Trial // a shadow that decides as well
 	asked   Request
 }
@@ -202,11 +203,16 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 	for _, p := range parts {
 		p.request.Known = wait > 0
 	}
-	var wg sync.WaitGroup
-	for _, p := range parts[1:] {
-		wg.Go(func() { p.answer, p.err = p.backend.Decide(ctx, p.request) })
+	ask := func(part *part) {
+		if part.err = errOld; !p.old {
+			part.answer, part.err = part.backend.Decide(ctx, part.request)
+		}
 	}
-	parts[0].answer, parts[0].err = parts[0].backend.Decide(ctx, parts[0].request)
+	var wg sync.WaitGroup
+	for _, part := range parts[1:] {
+		wg.Go(func() { ask(part) })
+	}
+	ask(parts[0])
 	wg.Wait()
 
 	d := Decision{Reason: WithinQuota, Limits: make([]Limit, len(counted))}

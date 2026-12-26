@@ -254,4 +254,6 @@ var guards = []guard{
 		"if !o.may(q.Namespace, needs) {", "if !o.may(q.Namespace, needs, Viewer, Editor, Auditor) {", "TestRoles", "./internal/control"},
 	{"an operator stays in its namespaces", "internal/control/operators.go",
 		"!slices.Contains(o.Namespaces, \"*\") && !slices.Contains(o.Namespaces, namespace)", "false", "TestRoles", "./internal/control"},
+	{"policies that are too old do not decide", "internal/decision/release.go",
+		"time.Since(r.Confirmed()) > most", "most < 0", "TestOldPolicies", "./internal/decision"},
 }

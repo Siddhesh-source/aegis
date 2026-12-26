@@ -94,12 +94,14 @@ func (n *Node) follow(ctx, work context.Context, c *Config, svc *service.Service
 		return err
 	}
 	running := map[string]*decision.Engine{} // by namespace, the active one
-	f := &control.Follower{Store: n.store, Folder: c.Control.Snapshots, Name: c.Control.Name, Every: 2 * time.Second, Log: n.log,
+	var f *control.Follower
+	f = &control.Follower{Store: n.store, Folder: c.Control.Snapshots, Name: c.Control.Name, Every: 2 * time.Second, Log: n.log,
 		Prepare: func(s *control.Snapshot) (func(), error) {
 			r, err := n.release(s, running[s.Namespace])
 			if err != nil {
 				return nil, err
 			}
+			r.Confirmed = func() time.Time { return f.Confirmed(s.Namespace) }
 			return func() {
 				running[s.Namespace] = r.Engine
 				svc.SetRelease(s.Namespace, r)
@@ -108,6 +110,7 @@ func (n *Node) follow(ctx, work context.Context, c *Config, svc *service.Service
 	if err := f.Start(ctx); err != nil {
 		return err
 	}
+	n.tel.PolicyAge(f.Oldest)
 	go f.Run(work)
 	return nil
 }

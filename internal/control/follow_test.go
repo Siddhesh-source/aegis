@@ -127,7 +127,14 @@ func TestFollow(t *testing.T) {
 	away := as("seki_follow")
 	b.Cut(t)
 	again := &runner{}
-	if err := again.follow(away, folder, time.Hour).Start(t.Context()); err != nil || again.now().Active != 5 || again.now().ActiveDocument != "first" {
+	hour := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(folder, "shop.snapshot"), hour, hour); err != nil {
+		t.Fatal(err)
+	}
+	f := again.follow(away, folder, time.Hour)
+	if err := f.Start(t.Context()); f.Oldest() < time.Hour || time.Since(f.Confirmed("shop")) < time.Hour {
+		t.Errorf("a restart makes the policies new: %v %v", f.Oldest(), err)
+	} else if err != nil || again.now().Active != 5 || again.now().ActiveDocument != "first" {
 		t.Errorf("restarted with %+v %v", again.now(), err)
 	}
 	file := filepath.Join(folder, "shop.snapshot")

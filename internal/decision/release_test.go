@@ -2,8 +2,11 @@ package decision
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/storage"
 	"github.com/Siddhesh-source/seki/internal/testenv"
 )
@@ -76,5 +79,27 @@ func TestTrials(t *testing.T) {
 	r.Trial = &Trial{Version: 2, Engine: trial, By: "user", Share: 10_000}
 	if d := r.ask(t, "alice"); d.Allowed || d.Version != 2 {
 		t.Errorf("the canary forgot what alice has used: %+v", d)
+	}
+}
+
+// Policies that are too old stop deciding, and their failure mode takes over.
+func TestOldPolicies(t *testing.T) {
+	b := open(t, storage.RedisOptions{Addrs: []string{testenv.Redis(t).Addr}})
+	s, err := policy.Parse(strings.NewReader(`{"namespace":"shop","max_age":"1m","policies":[` + one("p", `{"user":"*"}`, "", "atomic", 5) + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, problems := policy.Compile(s, Offers(b), []byte("0123456789abcdef0123456789abcdef"))
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	confirmed := time.Now()
+	r := &Release{Version: 1, Engine: New(c, b), Confirmed: func() time.Time { return confirmed }}
+	if d := r.ask(t, "alice"); !d.Allowed || d.Degraded {
+		t.Errorf("with new policies: %+v", d)
+	}
+	confirmed = confirmed.Add(-2 * time.Minute)
+	if d := r.ask(t, "alice"); d.Allowed || !d.Degraded || d.Reason != Unavailable {
+		t.Errorf("with old policies: %+v", d)
 	}
 }

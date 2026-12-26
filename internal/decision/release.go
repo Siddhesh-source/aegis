@@ -2,7 +2,10 @@ package decision
 
 import (
 	"context"
+	"fmt"
 	"time"
+
+	"github.com/Siddhesh-source/seki/internal/resilience"
 )
 
 // Release is what a namespace runs: its active policies, and maybe a trial of
@@ -12,6 +15,17 @@ type Release struct {
 	Version int64 // 0 for policies from a file
 	Engine  *Engine
 	Trial   *Trial // may be nil
+
+	// Confirmed is when the control plane last said that this is the newest
+	// release. It is nil for policies from a file, which do not get old.
+	Confirmed func() time.Time
+}
+
+var errOld = fmt.Errorf("%w: the policies are older than their max_age", resilience.ErrAway)
+
+func (r *Release) old(e *Engine) bool {
+	most := e.policies.MaxAge()
+	return r.Confirmed != nil && most > 0 && time.Since(r.Confirmed()) > most
 }
 
 // Trial is a version that is not active yet. As a shadow it counts in keys of
@@ -44,7 +58,7 @@ func (r *Release) Plan(q Request) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.version = version
+	p.version, p.old = version, len(p.parts) > 0 && r.old(e)
 	if t != nil && t.Shadow {
 		p.trial, p.asked = t, q
 	}

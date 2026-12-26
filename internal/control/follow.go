@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +33,33 @@ type Follower struct {
 	toldWhat string
 	toldAt   time.Time
 	ear      *pgxpool.Conn // gets notifications
+
+	confirmed sync.Map // namespace to the time.Time when it was at the newest
+}
+
+// Confirmed is when a namespace was last known to be at the newest revision.
+func (f *Follower) Confirmed(namespace string) time.Time {
+	at, _ := f.confirmed.Load(namespace)
+	t, _ := at.(time.Time)
+	return t
+}
+
+// Oldest is the time since a namespace was confirmed, for the one that waits
+// longest.
+func (f *Follower) Oldest() (age time.Duration) {
+	f.confirmed.Range(func(_, at any) bool {
+		age = max(age, time.Since(at.(time.Time)))
+		return true
+	})
+	return age
+}
+
+// confirm remembers the time in the file as well, for the next start.
+func (f *Follower) confirm(namespace string) {
+	now := time.Now()
+	f.confirmed.Store(namespace, now)
+	// Without a file there is nothing to remember it for.
+	_ = os.Chtimes(filepath.Join(f.Folder, namespace+".snapshot"), now, now)
 }
 
 // Start puts the snapshots on disk into force, then those of the store. It
@@ -43,7 +72,12 @@ func (f *Follower) Start(ctx context.Context) error {
 	}
 	for _, path := range files {
 		s, err := load(path)
+		var file os.FileInfo
 		if err == nil {
+			file, err = os.Stat(path)
+		}
+		if err == nil {
+			f.confirmed.Store(s.Namespace, file.ModTime())
 			err = f.enforce(s)
 		}
 		if err != nil {
@@ -126,6 +160,7 @@ func (f *Follower) ask(ctx context.Context) error {
 	for _, s := range all {
 		if s.Revision == f.runs[s.Namespace] {
 			delete(f.problems, s.Namespace)
+			f.confirm(s.Namespace)
 			continue
 		}
 		err := f.catchUp(ctx, s)
@@ -134,6 +169,7 @@ func (f *Follower) ask(ctx context.Context) error {
 		}
 		if err == nil {
 			f.Log.Info("changed policies", "namespace", s.Namespace, "revision", s.Revision, "active", s.Active, "trial", s.Trial)
+			f.confirm(s.Namespace)
 			delete(f.problems, s.Namespace)
 		} else if problem := fmt.Sprintf("%s: revision %d: %v", s.Namespace, s.Revision, err); f.problems[s.Namespace] != problem {
 			f.Log.Error("kept the old policies", "problem", problem)
