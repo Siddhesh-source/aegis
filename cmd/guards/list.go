@@ -300,4 +300,6 @@ var guards = []guard{
 		"if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) {", "if i < 0 || !hmac.Equal([]byte(c.sign(id[:i])), []byte(id[i+1:])) && strings.Count(id, \"~\") != 3 {", "TestPlaces", "./internal/policy"},
 	{"a place that is over is no failure of Redis", "internal/service/places.go",
 		"			return over, nil\n		}\n		return nil, err", "			return over, context.Canceled\n		}\n		return nil, err", "TestPlaces", "./internal/node"},
+	{"tokens collect before the next budget", "internal/lease/leased.go",
+		"now.Before(h.until) {", "now.Before(h.until) && r.Cost < h.least {", "TestTokensCollect", "./internal/lease"},
 }

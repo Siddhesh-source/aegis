@@ -49,6 +49,11 @@ func (l leased) Decide(ctx context.Context, r algorithm.Request) (algorithm.Answ
 			b.mu.Unlock()
 			return a, nil
 		}
+		if r.Cost >= h.least && now.Before(h.until) {
+			a := h.refused(now)
+			b.mu.Unlock()
+			return a, nil
+		}
 		q := h.asking
 		if q == nil {
 			q = &question{done: make(chan struct{})}
@@ -81,6 +86,17 @@ func (h *budget) spent(now time.Time) algorithm.Answer {
 	return algorithm.Answer{Allowed: true, Limits: []algorithm.Decision{d}, Budget: h.number}
 }
 
+// refused is the answer while tokens collect.
+func (h *budget) refused(now time.Time) algorithm.Answer {
+	d := h.no.Limits[0]
+	d.Allowed = false
+	passed := now.Sub(h.asked).Microseconds()
+	d.Retry = max(h.until.Sub(now).Microseconds(), d.Retry-passed, 1)
+	d.Reset = max(d.Retry, d.Reset-passed)
+	d.At += passed
+	return algorithm.Answer{Limits: []algorithm.Decision{d}}
+}
+
 // ask gets a new budget, as large as what this node needs until it ends. If
 // that does not fit, it asks for half of what is there, so that other nodes
 // find something too, and last for this one request.
@@ -91,6 +107,7 @@ func (b *Budgets) ask(ctx context.Context, backend storage.Backend, r algorithm.
 	if need := r.Demand; need <= algorithm.MaxCount/r.Cost {
 		want = max(r.Cost, min(need*r.Cost, c.Limit.Capacity()/2))
 	}
+	full := want
 	partition := c.Key[:strings.Index(c.Key, "}")+1]
 	grant := algorithm.Request{Counts: r.Counts, Asks: "budget", Own: true, Keep: Time, Known: r.Known}
 	var a algorithm.Answer
@@ -118,6 +135,7 @@ func (b *Budgets) ask(ctx context.Context, backend storage.Backend, r algorithm.
 	}
 	if q.answer = a; !a.Allowed {
 		q.cost = want
+		h.collect(a, want, sent)
 		return
 	}
 	b.number++
@@ -127,6 +145,17 @@ func (b *Budgets) ask(ctx context.Context, backend storage.Backend, r algorithm.
 		last = min(last, time.Duration(a.Limits[0].Reset)*time.Microsecond)
 	}
 	h.ends = sent.Add(last - margin)
+	if c.Limit.Kind != algorithm.FixedWindow && want < full && want < r.Demand*r.Cost/int64(time.Second/pause) {
+		h.collect(a, 1, sent) // nearly used up, and this will not last long
+	}
+}
+
+// collect lets tokens collect before the next question, but never so many that
+// the limit is full. Asking for each token as it comes would cost more calls
+// than having no budget.
+func (h *budget) collect(a algorithm.Answer, least int64, sent time.Time) {
+	h.no, h.least, h.asked = a, least, sent
+	h.until = sent.Add(min(pause, time.Duration(a.Limits[0].Reset)*time.Microsecond/4))
 }
 
 // GiveBack implements storage.Backend.
