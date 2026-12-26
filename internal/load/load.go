@@ -39,12 +39,13 @@ type Answer struct {
 
 // Report is the outcome of a run.
 type Report struct {
-	Offered  float64 `json:"offered"`  // requests a second, as planned
-	Achieved float64 `json:"achieved"` // answered requests a second, until the last answer
-	Sent     int64   `json:"sent"`
-	Failed   int64   `json:"failed"`
-	Admitted int64   `json:"admitted"`
-	Seconds  float64 `json:"seconds"`
+	Offered  float64          `json:"offered"`  // requests a second, as planned
+	Achieved float64          `json:"achieved"` // answered requests a second, until the last answer
+	Sent     int64            `json:"sent"`
+	Failed   int64            `json:"failed"`
+	Failures map[string]int64 `json:"failures"` // by error
+	Admitted int64            `json:"admitted"`
+	Seconds  float64          `json:"seconds"`
 
 	P50  time.Duration `json:"p50_ns"`
 	P95  time.Duration `json:"p95_ns"`
@@ -66,10 +67,11 @@ func Run(ctx context.Context, p Plan, b bound.Bound, send func(context.Context, 
 		return Report{}, errors.New("load: rate, duration, workers and timeout must be positive")
 	}
 	type tally struct {
-		took, late       histogram
-		failed, admitted int64
-		counted          map[string][]bound.Admission
-		last             time.Time
+		took, late histogram
+		admitted   int64
+		failures   map[string]int64 // by error
+		counted    map[string][]bound.Admission
+		last       time.Time
 	}
 	tallies := make([]tally, p.Workers)
 	var next atomic.Int64
@@ -77,7 +79,7 @@ func Run(ctx context.Context, p Plan, b bound.Bound, send func(context.Context, 
 	start := time.Now()
 	for w := range tallies {
 		t := &tallies[w]
-		t.counted = map[string][]bound.Admission{}
+		t.counted, t.failures = map[string][]bound.Admission{}, map[string]int64{}
 		wg.Go(func() {
 			timer := time.NewTimer(0)
 			defer timer.Stop()
@@ -105,7 +107,7 @@ func Run(ctx context.Context, p Plan, b bound.Bound, send func(context.Context, 
 					p.Each(due, t.last, a, err)
 				}
 				if err != nil {
-					t.failed++
+					t.failures[err.Error()]++
 				} else if a.Admitted {
 					t.admitted++
 					if b != nil {
@@ -121,14 +123,17 @@ func Run(ctx context.Context, p Plan, b bound.Bound, send func(context.Context, 
 	}
 
 	var took, late histogram
-	r := Report{Offered: float64(p.Rate), Violations: []string{}}
+	r := Report{Offered: float64(p.Rate), Violations: []string{}, Failures: map[string]int64{}}
 	counted := map[string][]bound.Admission{}
 	last := start
 	for i := range tallies {
 		t := &tallies[i]
 		took.merge(&t.took)
 		late.merge(&t.late)
-		r.Failed += t.failed
+		for why, n := range t.failures {
+			r.Failures[why] += n
+			r.Failed += n
+		}
 		r.Admitted += t.admitted
 		if t.last.After(last) {
 			last = t.last

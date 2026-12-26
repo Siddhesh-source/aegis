@@ -92,9 +92,13 @@ func TestOutageUnderLoad(t *testing.T) {
 			if allowed["open"] != 200 || allowed["closed"] != 0 || allowed["local"] != 20 {
 				t.Errorf("allowed %v of 200 each, want all, none and 20", allowed)
 			}
-			if m := metrics(t, n); !strings.Contains(m, `seki_backend_away{backend="redis"} 1`) || !strings.Contains(m, `degraded="true"`) {
-				t.Error("the metrics do not show the outage")
-			}
+			until(t, "the metrics show the outage", func() bool { // it has to last for a moment
+				if d, err := over[0].decide(t.Context(), token, question{Descriptors: map[string]string{"closed": name}}); err != nil || !d.Degraded {
+					t.Errorf("got %+v %v", d, err)
+				}
+				m := metrics(t, n)
+				return strings.Contains(m, `seki_backend_away{backend="redis"} 1`) && strings.Contains(m, `degraded="true"`)
+			})
 			if status, _ := get(t, "http://"+n.Admin+"/readyz"); status != 204 {
 				t.Errorf("not ready (%d): all nodes would leave the load balancer together", status)
 			}

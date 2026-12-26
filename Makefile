@@ -11,7 +11,8 @@ guards:
 
 ## test: tests with the race detector; needs Docker
 test:
-	go test -race -count=1 ./...
+	go test -race -count=1 -skip '^TestOutageUnderLoad$$' ./...
+	go test -race -count=1 -run '^TestOutageUnderLoad$$' ./internal/node # it measures time: alone
 
 ## check: documents, requirements, targets and results
 check:

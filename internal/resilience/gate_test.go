@@ -85,6 +85,49 @@ func TestHangingBackend(t *testing.T) {
 	})
 }
 
+// A stall fails all calls under way at once. The gate stays open, and callers
+// that come during the stall get the failure mode, not a refusal.
+func TestShortStall(t *testing.T) {
+	for _, c := range []struct {
+		stall time.Duration
+		away  bool
+	}{{60 * time.Millisecond, false}, {300 * time.Millisecond, true}} {
+		synctest.Test(t, func(t *testing.T) {
+			o := options
+			o.Places, o.Failures, o.Silence = 64, 20, 100*time.Millisecond
+			g := NewGate(o)
+			begin := time.Now().Add(50 * time.Millisecond)
+			f := &fake{do: func(ctx context.Context) error {
+				wait := time.Millisecond
+				if now := time.Now(); !now.Before(begin) {
+					wait += max(0, begin.Add(c.stall).Sub(now))
+				}
+				select {
+				case <-time.After(wait):
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}}
+			b := g.For("shop", f)
+			var wg sync.WaitGroup
+			away := false
+			for start := time.Now(); time.Since(start) < 400*time.Millisecond; time.Sleep(180 * time.Microsecond) {
+				wg.Go(func() {
+					if err := ask(t, b); errors.Is(err, ErrBusy) {
+						t.Errorf("a stall of %v: %v", c.stall, err)
+					}
+				})
+				away = away || g.Away()
+			}
+			wg.Wait()
+			if away != c.away {
+				t.Errorf("a stall of %v: away is %v, want %v", c.stall, away, c.away)
+			}
+		})
+	}
+}
+
 // One call at a time finds out whether the backend is back.
 func TestReturn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

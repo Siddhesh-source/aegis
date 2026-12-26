@@ -256,3 +256,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Options:** a longer timeout; ignore timeouts while the node is busy; less work at once.
 **Choice:** less work at once. The time in the node is the number of decisions under way divided by those it makes in a second, and that has to stay well below the timeout of the backend. A batch works on 16 items at a time, so that it fits into a small node. All connections are opened before the first request, because a burst that has to open them looks the same.
 **Cost:** a short burst is refused earlier. A slower core needs a smaller number.
+
+### D-042 · A short stall is no outage
+2026-12-26
+**Context:** the first official run of B10 stopped. Redis had returned, and within a second the breaker opened twice more. Changes D-036: 20 failures in a row are one event when all calls under way fail at the same moment, so one stall longer than the timeout was enough.
+**Options:** more failures; a longer timeout; a time without any answer on top.
+**Choice:** 20 failures in a row, and no answer for 100 ms since the first of them was sent. No caller waits longer for it, because every call keeps its own timeout.
+**Cost:** during a real outage, calls are sent for up to 100 ms and not only for one timeout.
+**Open:** the run also had 88 requests without a decision. Its log does not say why, and three repetitions did not show them. The rig now records the reasons.
