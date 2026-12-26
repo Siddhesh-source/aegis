@@ -70,5 +70,5 @@ func count(root string, git ...string) (added, removed int, err error) {
 }
 
 func generated(path string) bool {
-	return strings.HasSuffix(path, ".pb.go") || strings.HasSuffix(path, "go.sum") || strings.HasSuffix(path, "package-lock.json") || strings.HasPrefix(path, "bench/results/")
+	return strings.HasSuffix(path, ".pb.go") || strings.HasSuffix(path, ".sum") || strings.HasSuffix(path, "package-lock.json") || strings.HasPrefix(path, "bench/results/")
 }

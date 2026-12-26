@@ -24,11 +24,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/control"
 	"github.com/Siddhesh-source/seki/internal/evidence"
 	"github.com/Siddhesh-source/seki/internal/load"
 	"github.com/Siddhesh-source/seki/internal/rig"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 const (

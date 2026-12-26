@@ -19,11 +19,11 @@ import (
 	"strings"
 	"time"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/evidence"
 	"github.com/Siddhesh-source/seki/internal/load"
 	"github.com/Siddhesh-source/seki/internal/rig"
 	seki "github.com/Siddhesh-source/seki/sdk/go"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 const (

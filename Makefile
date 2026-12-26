@@ -2,8 +2,8 @@
 
 ## verify: everything CI requires, except the scans
 verify: lint check test guards
-	go build ./...
-	go vet ./...
+	go build ./... ./sdk/go/...
+	go vet ./... ./sdk/go/...
 
 ## guards: take away each safety rule and expect a test to fail
 guards:
@@ -11,7 +11,7 @@ guards:
 
 ## test: tests with the race detector; needs Docker
 test:
-	go test -race -count=1 -skip '^TestOutageUnderLoad$$' ./...
+	go test -race -count=1 -skip '^TestOutageUnderLoad$$' ./... ./sdk/go/...
 	go test -race -count=1 -run '^TestOutageUnderLoad$$' ./internal/node # it measures time: alone
 
 ## check: documents, requirements, targets and results
@@ -20,8 +20,8 @@ check:
 
 ## lint: format and static checks
 lint:
-	golangci-lint run
-	golangci-lint fmt --diff
+	golangci-lint run ./... ./sdk/go/...
+	golangci-lint fmt --diff ./... ./sdk/go/...
 
 ## fmt: format the code
 fmt:

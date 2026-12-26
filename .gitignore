@@ -12,8 +12,6 @@
 !.env.example
 CLAUDE.local.md
 .claude/
-go.work
-go.work.sum
 
 # SDKs
 node_modules/

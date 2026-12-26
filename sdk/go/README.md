@@ -1,10 +1,10 @@
 # Seki for Go
 
 ```sh
-go get github.com/Siddhesh-source/seki@6088032
+go get github.com/Siddhesh-source/seki/sdk/go@main
 ```
 
-There is no release yet, so this names a commit. `@main` can give you an older one, because the module proxy of Go remembers branches for a while. The SDK is in the same module as the server, and may raise the versions of libraries that you share with it.
+There is no release yet, and the module proxy of Go remembers `@main` for a while. If something is missing, name a commit. The SDK is a module of its own and needs only gRPC.
 
 ```go
 client, err := seki.New(seki.Options{Address: "seki:8081", Token: token, Fallback: seki.Local(5, time.Minute)})

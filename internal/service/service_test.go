@@ -24,11 +24,11 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/decision"
 	"github.com/Siddhesh-source/seki/internal/policy"
 	"github.com/Siddhesh-source/seki/internal/storage"
 	"github.com/Siddhesh-source/seki/internal/testenv"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // dial serves s over gRPC, without a network.

@@ -12,10 +12,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	pb "github.com/Siddhesh-source/seki/api/seki/v1"
 	"github.com/Siddhesh-source/seki/internal/evidence"
 	"github.com/Siddhesh-source/seki/internal/load"
 	"github.com/Siddhesh-source/seki/internal/rig"
+	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
 )
 
 // strangers is what happened while one namespace asked for millions of users
