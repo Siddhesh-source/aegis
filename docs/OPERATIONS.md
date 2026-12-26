@@ -31,17 +31,17 @@ Kubernetes and Helm cover all but `dev`. A simulated second region on one machin
 
 | Metric | Labels |
 |---|---|
-| `seki_decisions_total` | namespace, policy, outcome, reason |
+| `seki_decisions_total` | namespace, policy, outcome, reason, degraded |
 | `seki_decision_seconds` | interface, outcome |
 | `seki_running_decisions` | |
 | `seki_backend_seconds`, `seki_backend_errors_total` | backend, operation |
-| `seki_breaker_state`, `seki_pool_waiting`, `seki_queue_depth` | backend |
+| `seki_backend_away`, `seki_backend_waiting` | backend |
 | `seki_new_keys_total` | namespace |
 | `seki_policy_version`, `seki_policy_age_seconds` | namespace |
 | `seki_leases`, `seki_lease_wasted_tokens_total` | kind |
 | `seki_adaptive_limit`, `seki_region_budget` | policy, region |
 
-The first four rows exist. The others come with their tickets, and `degraded` joins the labels of decisions in T5.
+The rows up to `seki_backend_waiting` exist. The others come with their tickets.
 
 **Never a label:** user, address, key, request ID. The hottest keys are available as hashes from a protected call, in a list of fixed size.
 
@@ -81,8 +81,8 @@ One node at a time. A new version reads the state and the policies of the versio
 {
   "listen": {"rest": ":8080", "grpc": ":8081", "admin": "127.0.0.1:9090"},
   "tls": {"certificate": "tls.crt", "key": "tls.key", "client_ca": "clients.crt", "require_client_cert": false},
-  "redis": {"addresses": ["redis:6379"], "username": "seki", "password_file": "redis-password", "ca": "redis.crt", "pool": 64},
-  "postgres": {"dsn_file": "postgres-dsn", "pool": 32},
+  "redis": {"addresses": ["redis:6379"], "username": "seki", "password_file": "redis-password", "ca": "redis.crt", "pool": 64, "timeout": "25ms"},
+  "postgres": {"dsn_file": "postgres-dsn", "pool": 32, "timeout": "250ms"},
   "key_secret_file": "key",
   "policies": ["shop.json", "vault.json"],
   "clients": "clients.json",
@@ -99,6 +99,7 @@ One node at a time. A new version reads the state and the policies of the versio
 | `tls` | Or `"plaintext": true`, which has to be said |
 | `redis` | `master` for Sentinel, `"cluster": true` for a Redis Cluster |
 | `postgres` | For strict policies. `seki -config seki.json install` creates the schema and needs the rights for that; the node itself does not |
+| `redis.timeout`, `postgres.timeout` | For one call. Then the failure mode decides. A call may first wait half as long for a free connection. At most half of `timeout`. The values above are the defaults |
 | `key_secret_file` | At least 32 bytes, the same on all nodes. A new one means new keys: every limit starts afresh |
 | `policies` | One file for each namespace, in the form of [API](API.md) §4. Read at the start; T6 changes them while running |
 | `drain` | How long a node says "not ready" before it closes. Longer than the load balancer needs to notice |

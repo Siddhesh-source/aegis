@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	mathrand "math/rand/v2"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Siddhesh-source/seki/internal/algorithm"
+	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/storage"
 )
 
@@ -56,7 +58,7 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 		registry: prometheus.NewRegistry(),
 		decisions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "seki_decisions_total",
 			Help: "Decisions, by the policy that decided. An outcome of error means that there was no decision."},
-			[]string{"namespace", "policy", "outcome", "reason"}),
+			[]string{"namespace", "policy", "outcome", "reason", "degraded"}),
 		seconds: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "seki_decision_seconds",
 			Help: "Time from the arrival of a request to its decision.", Buckets: buckets}, []string{"interface", "outcome"}),
 		backend: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "seki_backend_seconds",
@@ -80,6 +82,21 @@ func NewTelemetry(log *slog.Logger, traces TraceOptions) *Telemetry {
 func (t *Telemetry) running(now func() float64) {
 	t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "seki_running_decisions",
 		Help: "Decisions under way. At max_in_flight, more are refused as OVERLOADED."}, now))
+}
+
+// Gate shows how a backend is kept from hurting callers.
+func (t *Telemetry) Gate(name string, g *resilience.Gate) {
+	show := func(metric, help string, now func() float64) {
+		t.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: metric, Help: help,
+			ConstLabels: prometheus.Labels{"backend": name}}, now))
+	}
+	show("seki_backend_away", "1 while the backend is not asked and failure modes decide.", func() float64 {
+		if g.Away() {
+			return 1
+		}
+		return 0
+	})
+	show("seki_backend_waiting", "Decisions that wait for a place at the backend.", func() float64 { return float64(g.Waiting()) })
 }
 
 // Metrics serves them to Prometheus.
@@ -131,7 +148,7 @@ func (t *Telemetry) record(in call, namespace string, seen *trail, out Outcome) 
 	if l := deciding(out.Decision); out.Err == nil && l != nil {
 		policy = l.Policy
 	}
-	t.decisions.WithLabelValues(namespace, policy, outcome, reason).Inc()
+	t.decisions.WithLabelValues(namespace, policy, outcome, reason, strconv.FormatBool(out.Decision.Degraded)).Inc()
 	t.seconds.WithLabelValues(in.from, outcome).Observe(end.Sub(in.start).Seconds())
 
 	broken := out.Err != nil && (out.Err.Code == Unavailable || out.Err.Code == Internal)
@@ -140,10 +157,15 @@ func (t *Telemetry) record(in call, namespace string, seen *trail, out Outcome) 
 			t.log.Error("no decision", "code", reason, "namespace", namespace, "interface", in.from,
 				"correlation_id", in.id, "error", out.Err.cause, "left_out", n)
 		}
+	} else if out.Decision.Degraded {
+		if n, ok := t.lines.next(end); ok {
+			t.log.Warn("degraded decision", "reason", reason, "outcome", outcome, "namespace", namespace, "policy", policy,
+				"interface", in.from, "correlation_id", in.id, "error", out.Decision.Cause, "left_out", n)
+		}
 	}
 	if t.tracer != nil && (out.Err != nil || in.parent.IsSampled() || end.Sub(in.start) >= t.traces.Slow || mathrand.Float64() < t.traces.Share) {
 		t.trace(in, end, seen, out.Err, attribute.String("seki.namespace", namespace), attribute.String("seki.policy", policy),
-			attribute.String("seki.outcome", outcome), attribute.String("seki.reason", reason), attribute.String("seki.interface", in.from))
+			attribute.String("seki.outcome", outcome), attribute.String("seki.reason", reason), attribute.Bool("seki.degraded", out.Decision.Degraded), attribute.String("seki.interface", in.from))
 	}
 }
 

@@ -28,6 +28,7 @@ var codeOf = map[Code]codes.Code{
 var reasonOf = map[decision.Reason]pb.Reason{
 	decision.WithinQuota: pb.Reason_REASON_WITHIN_QUOTA, decision.QuotaExceeded: pb.Reason_REASON_QUOTA_EXCEEDED,
 	decision.Exempt: pb.Reason_REASON_EXEMPT, decision.NoPolicy: pb.Reason_REASON_NO_POLICY,
+	decision.Unavailable: pb.Reason_REASON_BACKEND_UNAVAILABLE,
 }
 
 type grpcServer struct {
@@ -141,13 +142,13 @@ func fromGRPC(r *pb.DecideRequest) Question {
 
 func toGRPC(o Outcome) *pb.DecideResponse {
 	d := o.Decision
-	r := &pb.DecideResponse{Allowed: d.Allowed, Reason: reasonOf[d.Reason], Limits: make([]*pb.LimitResult, len(d.Limits))}
+	r := &pb.DecideResponse{Allowed: d.Allowed, Reason: reasonOf[d.Reason], Degraded: d.Degraded, Limits: make([]*pb.LimitResult, len(d.Limits))}
 	if l := deciding(d); l != nil {
 		r.Limit, r.Remaining, r.RetryAfterMs, r.PolicyId = l.Capacity, l.Remaining, millis(l.Retry), l.Policy
 	}
 	for i, l := range d.Limits {
 		r.Limits[i] = &pb.LimitResult{PolicyId: l.Policy, Rule: l.Rule, Allowed: l.Allowed, Limit: l.Capacity,
-			Remaining: l.Remaining, RetryAfterMs: millis(l.Retry), ResetAfterMs: millis(l.Reset)}
+			Remaining: l.Remaining, RetryAfterMs: millis(l.Retry), ResetAfterMs: millis(l.Reset), Degraded: l.Degraded}
 	}
 	return r
 }

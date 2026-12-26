@@ -22,7 +22,8 @@ type Applied struct {
 	Rule   string // empty for the numbers of the policy itself
 	Exempt bool   // nothing is counted
 	Limit  algorithm.Limit
-	Key    string // where it counts; the part in braces is the partition
+	Local  algorithm.Limit // what one node may give out alone, in mode local
+	Key    string          // where it counts; the part in braces is the partition
 }
 
 // NoPolicyAllows reports what happens to a request that no policy matches.
@@ -63,7 +64,7 @@ func (c *Compiled) Match(descriptors map[string]string, credential string) ([]Ap
 			if len(out) == MaxMatching {
 				return nil, fmt.Errorf("%w: more than %d policies match", ErrInvalid, MaxMatching)
 			}
-			out = append(out, Applied{Policy: p.Policy, Rule: r.name, Exempt: r.exempt, Limit: r.limit, Key: c.key(p.Policy, r, values)})
+			out = append(out, Applied{Policy: p.Policy, Rule: r.name, Exempt: r.exempt, Limit: r.limit, Local: r.local, Key: c.key(p.Policy, r, values)})
 			break
 		}
 	}

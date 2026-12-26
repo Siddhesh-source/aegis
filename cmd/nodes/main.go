@@ -310,6 +310,9 @@ func (r *rig) with(ctx context.Context, n, cores int, f func(sender) error) erro
 		if err != nil {
 			return load.Answer{}, err
 		}
+		if d.Degraded {
+			return load.Answer{}, errors.New("degraded: the backend was not asked")
+		}
 		return load.Answer{Key: key, Admitted: d.Allowed, At: sent, Cost: 1}, nil
 	})
 }

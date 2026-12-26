@@ -34,17 +34,19 @@ type Config struct {
 	Plaintext bool `json:"plaintext"` // has to be said: tokens are readable on the way
 
 	Redis *struct {
-		Addresses    []string `json:"addresses"`
-		Master       string   `json:"master"` // the addresses are Sentinels
-		Cluster      bool     `json:"cluster"`
-		Username     string   `json:"username"`
-		PasswordFile string   `json:"password_file"`
-		CA           string   `json:"ca"` // use TLS and trust this
-		Pool         int      `json:"pool"`
+		Addresses    []string        `json:"addresses"`
+		Master       string          `json:"master"` // the addresses are Sentinels
+		Cluster      bool            `json:"cluster"`
+		Username     string          `json:"username"`
+		PasswordFile string          `json:"password_file"`
+		CA           string          `json:"ca"` // use TLS and trust this
+		Pool         int             `json:"pool"`
+		Timeout      policy.Duration `json:"timeout"` // for one call; then the failure mode decides
 	} `json:"redis"`
 	Postgres *struct {
-		DSNFile string `json:"dsn_file"`
-		Pool    int    `json:"pool"`
+		DSNFile string          `json:"dsn_file"`
+		Pool    int             `json:"pool"`
+		Timeout policy.Duration `json:"timeout"`
 	} `json:"postgres"`
 
 	KeySecretFile string   `json:"key_secret_file"` // all nodes need the same
@@ -79,6 +81,12 @@ func ReadConfig(path string) (*Config, error) {
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: text after the end", path)
 	}
+	if c.Redis != nil && c.Redis.Timeout == 0 {
+		c.Redis.Timeout = policy.Duration(25 * time.Millisecond)
+	}
+	if c.Postgres != nil && c.Postgres.Timeout == 0 {
+		c.Postgres.Timeout = policy.Duration(250 * time.Millisecond) // it waits for a standby
+	}
 	if err := c.check(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -106,6 +114,9 @@ func (c *Config) check() error {
 		return errors.New("needs key_secret_file, clients and policies")
 	case c.Timeout <= 0 || c.MaxInFlight < 1 || c.Drain < 0:
 		return errors.New("timeout and max_in_flight must be positive, drain not negative")
+	case c.Redis != nil && (c.Redis.Timeout <= 0 || 2*c.Redis.Timeout > c.Timeout),
+		c.Postgres != nil && (c.Postgres.Timeout <= 0 || 2*c.Postgres.Timeout > c.Timeout):
+		return errors.New("the timeout of a backend must be positive and at most half of timeout, or failure modes come too late")
 	case c.Traces != nil && (c.Traces.Endpoint == "" || c.Traces.Share < 0 || c.Traces.Share > 1 || c.Traces.Slow <= 0):
 		return errors.New("traces need an endpoint, a share from 0 to 1 and a duration that counts as slow")
 	}

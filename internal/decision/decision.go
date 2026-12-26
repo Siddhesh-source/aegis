@@ -14,6 +14,7 @@ import (
 
 	"github.com/Siddhesh-source/seki/internal/algorithm"
 	"github.com/Siddhesh-source/seki/internal/policy"
+	"github.com/Siddhesh-source/seki/internal/resilience"
 	"github.com/Siddhesh-source/seki/internal/storage"
 )
 
@@ -26,6 +27,10 @@ const (
 	QuotaExceeded Reason = "QUOTA_EXCEEDED"
 	Exempt        Reason = "EXEMPT"
 	NoPolicy      Reason = "NO_POLICY"
+
+	// Unavailable means that a backend was away and nobody's quota is known to
+	// be used up. The failure mode decided.
+	Unavailable Reason = "BACKEND_UNAVAILABLE"
 )
 
 // MaxID is the longest request ID, in bytes.
@@ -49,13 +54,16 @@ type Limit struct {
 	Retry     time.Duration
 	Reset     time.Duration
 	At        time.Time // when the backend judged it, on its own clock
+	Degraded  bool      // the failure mode of the policy speaks, not its limit
 }
 
 // Decision is the answer to a request.
 type Decision struct {
 	Allowed  bool
 	Reason   Reason
-	Repeated bool // this ID was decided before
+	Repeated bool  // this ID was decided before
+	Degraded bool  // at least one limit could not be asked
+	Cause    error // why, for the log
 	Limits   []Limit
 }
 
@@ -63,7 +71,12 @@ type Decision struct {
 type Engine struct {
 	policies *policy.Compiled
 	backends map[policy.Profile]storage.Backend
+	local    *resilience.Local
 }
+
+// maxLocal is how many keys one namespace can have in the memory of a node
+// while a backend is away: about 40 MB at the most.
+const maxLocal = 20_000
 
 // Offers sums up what the backends can promise, to compile policies against.
 func Offers(backends ...storage.Backend) policy.Backend {
@@ -80,7 +93,7 @@ func Offers(backends ...storage.Backend) policy.Backend {
 // New returns an engine. The policies were compiled against Offers of the same
 // backends.
 func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
-	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}}
+	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal)}
 	for _, b := range backends {
 		e.backends[b.Profile()] = b
 	}
@@ -95,6 +108,9 @@ type part struct {
 	answer  algorithm.Answer
 	err     error
 }
+
+// away reports whether the failure modes decide for this part.
+func (p *part) away() bool { return errors.Is(p.err, resilience.ErrAway) }
 
 // Plan is a request that was checked and has not counted yet.
 type Plan struct {
@@ -176,9 +192,21 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 	d := Decision{Allowed: true, Reason: WithinQuota, Limits: make([]Limit, len(counted))}
 	var failed error
 	for _, p := range parts {
+		if p.away() {
+			d.Degraded, d.Cause = true, errors.Join(d.Cause, p.err)
+			continue
+		}
 		failed = errors.Join(failed, p.err)
 		d.Allowed = d.Allowed && p.err == nil && p.answer.Allowed
 		d.Repeated = d.Repeated || p.answer.Repeated
+	}
+	if !d.Allowed {
+		d.Reason = QuotaExceeded
+	} else if d.Degraded {
+		d.Reason = Unavailable
+	}
+	if d.Degraded && failed == nil {
+		e.fallBack(&d, counted, parts)
 	}
 	if !d.Allowed {
 		e.giveBack(ctx, parts)
@@ -186,10 +214,10 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 	if failed != nil {
 		return Decision{}, failed
 	}
-	if !d.Allowed {
-		d.Reason = QuotaExceeded
-	}
 	for _, p := range parts {
+		if p.away() {
+			continue
+		}
 		for i, m := range p.members {
 			a, c := p.answer.Limits[i], counted[m]
 			d.Limits[m] = Limit{Policy: c.Policy.ID, Rule: c.Rule, Allowed: a.Allowed, Capacity: c.Limit.Capacity(),
@@ -197,6 +225,53 @@ func (p *Plan) Decide(ctx context.Context) (Decision, error) {
 		}
 	}
 	return d, nil
+}
+
+// pauseClosed is what a caller is told to wait while a backend is away. Nobody
+// knows how long that will be.
+const pauseClosed = time.Second
+
+// fallBack fills in the limits that could not be asked, each by the failure
+// mode of its policy. The memory of the node counts only if all others allow.
+func (e *Engine) fallBack(d *Decision, counted []policy.Applied, parts []*part) {
+	var local []algorithm.Count
+	var where []int
+	var cost int64
+	for _, p := range parts {
+		if !p.away() {
+			continue
+		}
+		cost = p.request.Cost
+		for _, m := range p.members {
+			c := counted[m]
+			l := &d.Limits[m]
+			*l = Limit{Policy: c.Policy.ID, Rule: c.Rule, Capacity: c.Limit.Capacity(), At: time.Now(), Degraded: true}
+			switch {
+			case c.Policy.Profile == policy.Strict: // whatever else it says
+				l.Retry = pauseClosed
+			case c.Policy.OnFailure.Mode == "open":
+				l.Allowed = true
+			case c.Policy.OnFailure.Mode == "local":
+				l.Allowed, l.Capacity = true, c.Local.Capacity()
+				local, where = append(local, algorithm.Count{Key: c.Key, Limit: c.Local}), append(where, m)
+			default:
+				l.Retry = pauseClosed
+			}
+			d.Allowed = d.Allowed && l.Allowed
+		}
+	}
+	if len(local) == 0 {
+		return
+	}
+	all, allowed := e.local.Decide(local, cost, d.Allowed)
+	for i, a := range all {
+		l := &d.Limits[where[i]]
+		l.Allowed, l.Remaining, l.Retry, l.Reset = a.Allowed, a.Remaining, time.Duration(a.Retry)*time.Microsecond, time.Duration(a.Reset)*time.Microsecond
+		if !a.Allowed && l.Retry == 0 {
+			l.Retry = pauseClosed // too large for this node, or its memory is full
+		}
+	}
+	d.Allowed = d.Allowed && allowed
 }
 
 // split groups limits by backend, and by partition where one step cannot

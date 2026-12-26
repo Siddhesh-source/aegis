@@ -63,7 +63,7 @@ func prepare(t *testing.T, redis string) *setup {
 	s.write("key", []byte("0123456789abcdef0123456789abcdef\n"))
 	s.config = object{
 		"listen":    object{"rest": "127.0.0.1:0", "grpc": "127.0.0.1:0", "admin": "127.0.0.1:0"},
-		"plaintext": true, "redis": object{"addresses": []string{redis}, "pool": 64},
+		"plaintext": true, "redis": object{"addresses": []string{redis}, "pool": 64, "timeout": "1s"},
 		"key_secret_file": "key", "clients": "clients.json", "policies": []string{"shop.json", "vault.json"},
 		"timeout": "2s", "drain": "0s",
 	}
@@ -148,6 +148,7 @@ type reply struct {
 	Remaining int64   `json:"remaining"`
 	Retry     int64   `json:"retry_after_ms"`
 	Limits    []limit `json:"limits"`
+	Degraded  bool    `json:"degraded"`
 	Error     string  `json:"-"`
 	Text      string  `json:"-"`
 }
@@ -160,6 +161,7 @@ type limit struct {
 	Remaining int64  `json:"remaining"`
 	Retry     int64  `json:"retry_after_ms"`
 	Reset     int64  `json:"reset_after_ms"`
+	Degraded  bool   `json:"degraded"`
 }
 
 // asker is one interface of a node. An error means that there was no answer.
@@ -290,9 +292,9 @@ func (q question) proto() *pb.DecideRequest {
 }
 
 func fromProto(d *pb.DecideResponse) reply {
-	r := reply{Allowed: d.Allowed, Reason: d.Reason.String()[len("REASON_"):], Policy: d.PolicyId, Limit: d.Limit, Remaining: d.Remaining, Retry: d.RetryAfterMs}
+	r := reply{Allowed: d.Allowed, Reason: d.Reason.String()[len("REASON_"):], Policy: d.PolicyId, Limit: d.Limit, Remaining: d.Remaining, Retry: d.RetryAfterMs, Degraded: d.Degraded}
 	for _, l := range d.Limits {
-		r.Limits = append(r.Limits, limit{l.PolicyId, l.Rule, l.Allowed, l.Limit, l.Remaining, l.RetryAfterMs, l.ResetAfterMs})
+		r.Limits = append(r.Limits, limit{l.PolicyId, l.Rule, l.Allowed, l.Limit, l.Remaining, l.RetryAfterMs, l.ResetAfterMs, l.Degraded})
 	}
 	return r
 }

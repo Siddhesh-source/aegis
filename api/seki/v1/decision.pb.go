@@ -28,11 +28,12 @@ const (
 type Reason int32
 
 const (
-	Reason_REASON_UNSPECIFIED    Reason = 0
-	Reason_REASON_WITHIN_QUOTA   Reason = 1
-	Reason_REASON_QUOTA_EXCEEDED Reason = 2
-	Reason_REASON_EXEMPT         Reason = 3
-	Reason_REASON_NO_POLICY      Reason = 4
+	Reason_REASON_UNSPECIFIED         Reason = 0
+	Reason_REASON_WITHIN_QUOTA        Reason = 1
+	Reason_REASON_QUOTA_EXCEEDED      Reason = 2
+	Reason_REASON_EXEMPT              Reason = 3
+	Reason_REASON_NO_POLICY           Reason = 4
+	Reason_REASON_BACKEND_UNAVAILABLE Reason = 5
 )
 
 // Enum value maps for Reason.
@@ -43,13 +44,15 @@ var (
 		2: "REASON_QUOTA_EXCEEDED",
 		3: "REASON_EXEMPT",
 		4: "REASON_NO_POLICY",
+		5: "REASON_BACKEND_UNAVAILABLE",
 	}
 	Reason_value = map[string]int32{
-		"REASON_UNSPECIFIED":    0,
-		"REASON_WITHIN_QUOTA":   1,
-		"REASON_QUOTA_EXCEEDED": 2,
-		"REASON_EXEMPT":         3,
-		"REASON_NO_POLICY":      4,
+		"REASON_UNSPECIFIED":         0,
+		"REASON_WITHIN_QUOTA":        1,
+		"REASON_QUOTA_EXCEEDED":      2,
+		"REASON_EXEMPT":              3,
+		"REASON_NO_POLICY":           4,
+		"REASON_BACKEND_UNAVAILABLE": 5,
 	}
 )
 
@@ -158,11 +161,14 @@ type DecideResponse struct {
 	Reason  Reason                 `protobuf:"varint,2,opt,name=reason,proto3,enum=seki.v1.Reason" json:"reason,omitempty"`
 	// The limit that decides: after a refusal the one with the longest wait,
 	// else the one with the least left. Not set if nothing was counted.
-	Limit         int64          `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
-	Remaining     int64          `protobuf:"varint,4,opt,name=remaining,proto3" json:"remaining,omitempty"`
-	RetryAfterMs  int64          `protobuf:"varint,5,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
-	PolicyId      string         `protobuf:"bytes,6,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
-	Limits        []*LimitResult `protobuf:"bytes,7,rep,name=limits,proto3" json:"limits,omitempty"`
+	Limit        int64          `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Remaining    int64          `protobuf:"varint,4,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	RetryAfterMs int64          `protobuf:"varint,5,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
+	PolicyId     string         `protobuf:"bytes,6,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
+	Limits       []*LimitResult `protobuf:"bytes,7,rep,name=limits,proto3" json:"limits,omitempty"`
+	// A backend was away for at least one limit, and the failure mode of its
+	// policy was used.
+	Degraded      bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,6 +252,13 @@ func (x *DecideResponse) GetLimits() []*LimitResult {
 	return nil
 }
 
+func (x *DecideResponse) GetDegraded() bool {
+	if x != nil {
+		return x.Degraded
+	}
+	return false
+}
+
 type LimitResult struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PolicyId string                 `protobuf:"bytes,1,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
@@ -256,7 +269,10 @@ type LimitResult struct {
 	Remaining    int64  `protobuf:"varint,5,opt,name=remaining,proto3" json:"remaining,omitempty"`
 	RetryAfterMs int64  `protobuf:"varint,6,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
 	// Until the limit is as if it had never been used.
-	ResetAfterMs  int64 `protobuf:"varint,7,opt,name=reset_after_ms,json=resetAfterMs,proto3" json:"reset_after_ms,omitempty"`
+	ResetAfterMs int64 `protobuf:"varint,7,opt,name=reset_after_ms,json=resetAfterMs,proto3" json:"reset_after_ms,omitempty"`
+	// This limit could not be asked. The numbers are those of the failure mode,
+	// and remaining is 0 if nobody knows.
+	Degraded      bool `protobuf:"varint,8,opt,name=degraded,proto3" json:"degraded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -338,6 +354,13 @@ func (x *LimitResult) GetResetAfterMs() int64 {
 		return x.ResetAfterMs
 	}
 	return 0
+}
+
+func (x *LimitResult) GetDegraded() bool {
+	if x != nil {
+		return x.Degraded
+	}
+	return false
 }
 
 type DecideBatchRequest struct {
@@ -578,7 +601,7 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x10DescriptorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\a\n" +
-	"\x05_cost\"\xf8\x01\n" +
+	"\x05_cost\"\x94\x02\n" +
 	"\x0eDecideResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12'\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x0f.seki.v1.ReasonR\x06reason\x12\x14\n" +
@@ -586,7 +609,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\tremaining\x18\x04 \x01(\x03R\tremaining\x12$\n" +
 	"\x0eretry_after_ms\x18\x05 \x01(\x03R\fretryAfterMs\x12\x1b\n" +
 	"\tpolicy_id\x18\x06 \x01(\tR\bpolicyId\x12,\n" +
-	"\x06limits\x18\a \x03(\v2\x14.seki.v1.LimitResultR\x06limits\"\xd8\x01\n" +
+	"\x06limits\x18\a \x03(\v2\x14.seki.v1.LimitResultR\x06limits\x12\x1a\n" +
+	"\bdegraded\x18\b \x01(\bR\bdegraded\"\xf4\x01\n" +
 	"\vLimitResult\x12\x1b\n" +
 	"\tpolicy_id\x18\x01 \x01(\tR\bpolicyId\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x18\n" +
@@ -594,7 +618,8 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x05limit\x18\x04 \x01(\x03R\x05limit\x12\x1c\n" +
 	"\tremaining\x18\x05 \x01(\x03R\tremaining\x12$\n" +
 	"\x0eretry_after_ms\x18\x06 \x01(\x03R\fretryAfterMs\x12$\n" +
-	"\x0ereset_after_ms\x18\a \x01(\x03R\fresetAfterMs\"B\n" +
+	"\x0ereset_after_ms\x18\a \x01(\x03R\fresetAfterMs\x12\x1a\n" +
+	"\bdegraded\x18\b \x01(\bR\bdegraded\"B\n" +
 	"\x12DecideBatchRequest\x12,\n" +
 	"\x05items\x18\x01 \x03(\v2\x16.seki.v1.DecideRequestR\x05items\"E\n" +
 	"\x13DecideBatchResponse\x12.\n" +
@@ -605,13 +630,14 @@ const file_seki_v1_decision_proto_rawDesc = "" +
 	"\x06result\"5\n" +
 	"\x05Error\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*}\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\x9d\x01\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REASON_WITHIN_QUOTA\x10\x01\x12\x19\n" +
 	"\x15REASON_QUOTA_EXCEEDED\x10\x02\x12\x11\n" +
 	"\rREASON_EXEMPT\x10\x03\x12\x14\n" +
-	"\x10REASON_NO_POLICY\x10\x042\x96\x01\n" +
+	"\x10REASON_NO_POLICY\x10\x04\x12\x1e\n" +
+	"\x1aREASON_BACKEND_UNAVAILABLE\x10\x052\x96\x01\n" +
 	"\x0fDecisionService\x129\n" +
 	"\x06Decide\x12\x16.seki.v1.DecideRequest\x1a\x17.seki.v1.DecideResponse\x12H\n" +
 	"\vDecideBatch\x12\x1b.seki.v1.DecideBatchRequest\x1a\x1c.seki.v1.DecideBatchResponseBX\n" +

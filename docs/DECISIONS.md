@@ -212,3 +212,20 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Choice:** the owner moved B07 to T10. Its value and workload stay. The missed result stays published, and T10, and with it v1, cannot be finished without a passing one.
 **Cost:** T5 to T9 are built on a node whose P99 is not proven. If the cause is in Seki, it is found late.
 **Also open:** D-032 promised the limit of one Redis under three nodes. There is no accepted measurement of it yet.
+
+### D-035 · A flood is not an outage
+2026-12-26
+**Context:** a policy may fail `open`. Whoever can make Seki believe that its backend is away then has no limit.
+**Choice:** calls to a backend have a fixed number of places. A caller who gets none in time is told `OVERLOADED`, unless the backend gave nobody an answer in that time: then it hangs, and the failure mode applies. Only calls that were sent and failed open the breaker.
+**Cost:** a backend that is slowed down until nothing comes back still counts as away, whoever slowed it. For limits that matter, choose `closed`.
+
+### D-036 · The breaker counts failures in a row
+2026-12-26
+**Options:** a share of failures over a time; failures in a row.
+**Choice:** 20 in a row. A backend that hangs is found after one timeout, while a window that still holds good answers would find it later. With one of three primaries lost, 20 in a row practically never happen, so the other two stay in use.
+**Cost:** calls to a lost primary of a cluster wait for their timeout each time, unless the connection is refused.
+
+### D-037 · Local counting uses the reference models
+2026-12-26
+**Context:** mode `local` needs the algorithms in memory. The models are already compared with the scripts in tests.
+**Choice:** use them. At most 20,000 keys for each namespace; a new key beyond that is refused. A sliding log becomes a sliding counter, which needs little memory and never allows more. A share of less than one request is refused when the policy is saved, not rounded up.

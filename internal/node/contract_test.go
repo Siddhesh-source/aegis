@@ -193,12 +193,13 @@ func TestBadJSON(t *testing.T) {
 	}
 }
 
-// A node that cannot decide says so, and never makes up a decision.
+// A node that cannot decide says so. A decision without the backend is marked.
 func TestNoDecision(t *testing.T) {
 	b := testenv.Redis(t)
 	s := prepare(t, b.Addr)
 	s.config["max_in_flight"] = 5
 	s.config["timeout"] = "500ms"
+	s.config["redis"].(object)["timeout"] = "250ms"
 	token := s.one()
 	n := s.running()
 	for name, over := range map[string]asker{"REST": overREST(t, n, nil), "gRPC": overGRPC(t, n, nil)} {
@@ -209,7 +210,10 @@ func TestNoDecision(t *testing.T) {
 			if _, got, err := over.batch(t.Context(), token, make([]question, 6)); err != nil || got.Error != "OVERLOADED" {
 				t.Errorf("more than there is room for: got %+v %v", got, err)
 			}
-			b.Slow(t, 200*time.Millisecond)
+			if _, err := over.decide(t.Context(), token, ask("a")); err != nil { // connects
+				t.Fatal(err)
+			}
+			b.Slow(t, 150*time.Millisecond)
 			all, _, err := over.batch(t.Context(), token, []question{ask("a"), ask("a"), ask("a"), ask("a"), ask("a")})
 			if err != nil {
 				t.Fatal(err)
@@ -219,11 +223,11 @@ func TestNoDecision(t *testing.T) {
 			}
 			b.Slow(t, 0)
 			b.Cut(t)
-			if got, err := over.decide(t.Context(), token, ask("b")); err != nil || got.Error != "UNAVAILABLE" || got.Allowed {
+			if got, err := over.decide(t.Context(), token, ask("b")); err != nil || got.Reason != "BACKEND_UNAVAILABLE" || !got.Degraded || got.Allowed {
 				t.Errorf("without Redis: got %+v %v", got, err)
 			}
 			b.Join(t)
-			if got, err := over.decide(t.Context(), token, ask("c")); err != nil || !got.Allowed {
+			if got, err := over.decide(t.Context(), token, ask("c")); err != nil || !got.Allowed || got.Degraded {
 				t.Errorf("Redis is back: got %+v %v", got, err)
 			}
 		})
