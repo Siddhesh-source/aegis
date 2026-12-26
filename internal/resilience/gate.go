@@ -31,7 +31,8 @@ var (
 type Options struct {
 	Timeout  time.Duration   // for one call; waiting for a place takes at most half of it on top
 	Places   int             // calls at the same time
-	Failures int             // so many in a row, and the backend is away
+	Failures int             // so many in a row, and no answer for Silence: the backend is away
+	Silence  time.Duration   // counts from the start of the first call that failed
 	Pause    time.Duration   // longest time until the first test call; doubles up to MaxPause
 	MaxPause time.Duration   //
 	Changed  func(away bool) // called when that changes, never at the same time; may be nil
@@ -49,6 +50,7 @@ type Gate struct {
 
 	last    time.Time // the latest answer
 	row     int       // failures since then
+	silent  time.Time // when the first of them was sent
 	away    bool      //
 	held    bool      // until Release: not even a test
 	testing bool      // one call finds out whether the backend is back
@@ -137,8 +139,8 @@ func (g *Gate) call(ctx context.Context, namespace string, f func(context.Contex
 	if err != nil {
 		return err
 	}
-	how := unknown // if f panics
-	defer func() { g.leave(how, test) }()
+	how, sent := unknown, time.Now() // unknown if f panics
+	defer func() { g.leave(how, test, sent) }()
 	limited, cancel := context.WithTimeout(ctx, g.o.Timeout)
 	defer cancel()
 	err = f(limited)
@@ -219,7 +221,7 @@ func (g *Gate) drop(namespace string) {
 	}
 }
 
-func (g *Gate) leave(how result, test bool) {
+func (g *Gate) leave(how result, test bool, sent time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.running--
@@ -241,7 +243,12 @@ func (g *Gate) leave(how result, test bool) {
 	case how == answered:
 		g.row = 0
 	case how == failed:
-		if g.row++; g.row >= g.o.Failures {
+		if g.row++; g.row == 1 {
+			g.silent = sent
+		}
+		// All calls under way fail together when the backend stalls for a moment.
+		// That alone is no outage.
+		if g.row >= g.o.Failures && time.Since(g.silent) >= g.o.Silence {
 			g.away = true
 			g.rest()
 			for _, line := range g.waiting {

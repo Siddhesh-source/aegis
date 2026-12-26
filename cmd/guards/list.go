@@ -230,4 +230,6 @@ var guards = []guard{
 		"range c.Options().PoolSize", "range 1", "TestCheckOpensAllConnections", ""},
 	{"a batch works on few items at once", serviceFile,
 		"width := min(len(qs), together)", "width := len(qs)", "TestBatchLargerThanTheRoom", nodeTests},
+	{"a short stall is no outage", gateFile,
+		"time.Since(g.silent) >= g.o.Silence", "!g.silent.IsZero()", "TestShortStall", ""},
 }

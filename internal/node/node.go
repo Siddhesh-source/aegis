@@ -200,7 +200,7 @@ func (n *Node) open(ctx, work context.Context, c *Config) (map[string]*decision.
 // decide until it is there and has passed its check. One that is set up wrongly
 // does.
 func (n *Node) add(work context.Context, name string, b storage.Backend, pool int, timeout time.Duration) error {
-	g := resilience.NewGate(resilience.Options{Timeout: timeout, Places: pool, Failures: 20,
+	g := resilience.NewGate(resilience.Options{Timeout: timeout, Places: pool, Failures: 20, Silence: 100 * time.Millisecond,
 		Pause: time.Second, MaxPause: 4 * time.Second, Changed: func(away bool) {
 			if away {
 				n.log.Error("backend is away, failure modes decide", "backend", name)
