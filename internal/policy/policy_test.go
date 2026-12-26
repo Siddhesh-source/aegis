@@ -12,7 +12,7 @@ import (
 
 var (
 	secret  = []byte("0123456789abcdef0123456789abcdef")
-	cluster = Backend{Profiles: []Profile{Standard, Strict, Leased}, OnePartition: true}
+	cluster = Backend{Profiles: []Profile{Standard, Strict, Leased, Regional}, OnePartition: true}
 	single  = Backend{Profiles: []Profile{Standard}}
 )
 
@@ -186,33 +186,37 @@ func TestImpossiblePolicies(t *testing.T) {
 		policies []string
 		want     string // empty if it is possible
 	}{
-		"good":                       {cluster, []string{p("a", user, gcra(1)+","+common)}, ""},
-		"strict without its backend": {single, []string{p("a", user, gcra(1)+","+strict)}, "PROFILE_UNAVAILABLE"},
-		"strict and open":            {cluster, []string{p("a", user, gcra(1)+`,"profile":"strict","accounting":"atomic","on_failure":{"mode":"open"}`)}, "STRICT_NEEDS_CLOSED"},
-		"strict and local":           {cluster, []string{p("a", user, gcra(1)+`,"profile":"strict","accounting":"atomic","on_failure":{"mode":"local","share":0.5}`)}, "STRICT_NEEDS_CLOSED"},
-		"long strict log":            {cluster, []string{p("a", user, `"algorithm":{"type":"sliding_window_log","limit":1001,"window":"1m"},`+strict)}, "BAD_LIMIT"},
-		"leased":                     {cluster, []string{p("a", user, gcra(1)+`,"profile":"leased","accounting":"compensated","on_failure":{"mode":"open"}`)}, ""},
-		"leased and atomic":          {cluster, []string{p("a", user, gcra(1)+`,"profile":"leased","accounting":"atomic","on_failure":{"mode":"open"}`)}, "LEASED_NEEDS_COMPENSATED"},
-		"leased sliding window":      {cluster, []string{p("a", user, `"algorithm":{"type":"sliding_window_counter","limit":10,"window":"1m"},"profile":"leased","accounting":"compensated","on_failure":{"mode":"open"}`)}, "LEASED_NEEDS_ANOTHER_ALGORITHM"},
-		"atomic across slots":        {cluster, []string{p("a", `{}`, gcra(1)+","+common), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, "ATOMIC_ACROSS_PARTITIONS"},
-		"one of two is atomic":       {cluster, []string{p("a", `{}`, gcra(1)+","+compensated), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, "ATOMIC_ACROSS_PARTITIONS"},
-		"compensated across slots":   {cluster, []string{p("a", `{}`, gcra(1)+","+compensated), p("b", user, `"partition":"user",`+gcra(1)+","+compensated)}, ""},
-		"atomic on a single redis":   {single, []string{p("a", `{}`, gcra(1)+","+common), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, ""},
-		"atomic in one slot":         {cluster, []string{p("a", user, `"partition":"user",`+gcra(1)+","+common), p("b", both, `"partition":"user",`+gcra(1)+","+common)}, ""},
-		"slots that never meet":      {cluster, []string{p("a", `{"user":"x"}`, gcra(1)+","+common), p("b", `{"user":"y"}`, `"partition":"user",`+gcra(1)+","+common)}, ""},
-		"atomic across backends":     {cluster, []string{p("a", user, gcra(1)+","+common), p("b", user, gcra(1)+","+strict)}, "ATOMIC_ACROSS_BACKENDS"},
-		"free exemption":             {single, []string{p("a", user, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},"exempt":true}]`)}, "EXEMPTION_NEEDS_CREDENTIAL"},
-		"tie":                        {single, []string{p("a", both, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},`+gcra(2)+`},{"name":"y","match":{"tenant":"t"},`+gcra(3)+`}]`)}, "TIE"},
-		"no tie":                     {single, []string{p("a", both, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},`+gcra(2)+`},{"name":"y","match":{"user":"v"},`+gcra(3)+`}]`)}, ""},
-		"rule without effect":        {single, []string{p("a", user, gcra(1)+","+common+`,"rules":[{"name":"x",`+gcra(2)+`}]`)}, "TIE"},
-		"rule against its policy":    {single, []string{p("a", `{"user":"u"}`, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"v"},`+gcra(2)+`}]`)}, "BAD_MATCH"},
-		"same id":                    {single, []string{p("a", user, gcra(1)+","+common), p("a", user, gcra(1)+","+common)}, "DUPLICATE"},
-		"foreign partition":          {single, []string{p("a", user, `"partition":"tenant",`+gcra(1)+","+common)}, "BAD_PARTITION"},
-		"impossible numbers":         {single, []string{p("a", user, `"algorithm":{"type":"gcra","limit":0,"window":"1m","burst":1},`+common)}, "BAD_LIMIT"},
-		"zone of the machine":        {single, []string{p("a", user, `"algorithm":{"type":"fixed_window","limit":1,"calendar":"day","zone":"Local"},`+common)}, "BAD_LIMIT"},
-		"bad address":                {single, []string{p("a", `{"ip":"1.2.3"}`, gcra(1)+","+common)}, "BAD_MATCH"},
-		"share without local":        {single, []string{p("a", user, gcra(1)+`,"profile":"standard","accounting":"atomic","on_failure":{"mode":"open","share":0.5}`)}, "BAD_VALUE"},
-		"unknown profile":            {single, []string{p("a", user, gcra(1)+`,"profile":"best","accounting":"atomic","on_failure":{"mode":"open"}`)}, "BAD_VALUE"},
+		"good":                        {cluster, []string{p("a", user, gcra(1)+","+common)}, ""},
+		"strict without its backend":  {single, []string{p("a", user, gcra(1)+","+strict)}, "PROFILE_UNAVAILABLE"},
+		"strict and open":             {cluster, []string{p("a", user, gcra(1)+`,"profile":"strict","accounting":"atomic","on_failure":{"mode":"open"}`)}, "STRICT_NEEDS_CLOSED"},
+		"strict and local":            {cluster, []string{p("a", user, gcra(1)+`,"profile":"strict","accounting":"atomic","on_failure":{"mode":"local","share":0.5}`)}, "STRICT_NEEDS_CLOSED"},
+		"long strict log":             {cluster, []string{p("a", user, `"algorithm":{"type":"sliding_window_log","limit":1001,"window":"1m"},`+strict)}, "BAD_LIMIT"},
+		"leased":                      {cluster, []string{p("a", user, gcra(1)+`,"profile":"leased","accounting":"compensated","on_failure":{"mode":"open"}`)}, ""},
+		"leased and atomic":           {cluster, []string{p("a", user, gcra(1)+`,"profile":"leased","accounting":"atomic","on_failure":{"mode":"open"}`)}, "LEASED_NEEDS_COMPENSATED"},
+		"regional":                    {cluster, []string{p("a", user, gcra(60)+`,"profile":"regional","accounting":"compensated","on_failure":{"mode":"open"}`)}, ""},
+		"regional and atomic":         {cluster, []string{p("a", user, gcra(60)+`,"profile":"regional","accounting":"atomic","on_failure":{"mode":"open"}`)}, "LEASED_NEEDS_COMPENSATED"},
+		"regional with little burst":  {cluster, []string{p("a", user, `"algorithm":{"type":"token_bucket","limit":100,"window":"1s","burst":99},"profile":"regional","accounting":"compensated","on_failure":{"mode":"open"}`)}, "REGIONAL_NEEDS_BURST"},
+		"regional without PostgreSQL": {single, []string{p("a", user, gcra(60)+`,"profile":"regional","accounting":"compensated","on_failure":{"mode":"open"}`)}, "PROFILE_UNAVAILABLE"},
+		"leased sliding window":       {cluster, []string{p("a", user, `"algorithm":{"type":"sliding_window_counter","limit":10,"window":"1m"},"profile":"leased","accounting":"compensated","on_failure":{"mode":"open"}`)}, "LEASED_NEEDS_ANOTHER_ALGORITHM"},
+		"atomic across slots":         {cluster, []string{p("a", `{}`, gcra(1)+","+common), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, "ATOMIC_ACROSS_PARTITIONS"},
+		"one of two is atomic":        {cluster, []string{p("a", `{}`, gcra(1)+","+compensated), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, "ATOMIC_ACROSS_PARTITIONS"},
+		"compensated across slots":    {cluster, []string{p("a", `{}`, gcra(1)+","+compensated), p("b", user, `"partition":"user",`+gcra(1)+","+compensated)}, ""},
+		"atomic on a single redis":    {single, []string{p("a", `{}`, gcra(1)+","+common), p("b", user, `"partition":"user",`+gcra(1)+","+common)}, ""},
+		"atomic in one slot":          {cluster, []string{p("a", user, `"partition":"user",`+gcra(1)+","+common), p("b", both, `"partition":"user",`+gcra(1)+","+common)}, ""},
+		"slots that never meet":       {cluster, []string{p("a", `{"user":"x"}`, gcra(1)+","+common), p("b", `{"user":"y"}`, `"partition":"user",`+gcra(1)+","+common)}, ""},
+		"atomic across backends":      {cluster, []string{p("a", user, gcra(1)+","+common), p("b", user, gcra(1)+","+strict)}, "ATOMIC_ACROSS_BACKENDS"},
+		"free exemption":              {single, []string{p("a", user, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},"exempt":true}]`)}, "EXEMPTION_NEEDS_CREDENTIAL"},
+		"tie":                         {single, []string{p("a", both, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},`+gcra(2)+`},{"name":"y","match":{"tenant":"t"},`+gcra(3)+`}]`)}, "TIE"},
+		"no tie":                      {single, []string{p("a", both, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"u"},`+gcra(2)+`},{"name":"y","match":{"user":"v"},`+gcra(3)+`}]`)}, ""},
+		"rule without effect":         {single, []string{p("a", user, gcra(1)+","+common+`,"rules":[{"name":"x",`+gcra(2)+`}]`)}, "TIE"},
+		"rule against its policy":     {single, []string{p("a", `{"user":"u"}`, gcra(1)+","+common+`,"rules":[{"name":"x","match":{"user":"v"},`+gcra(2)+`}]`)}, "BAD_MATCH"},
+		"same id":                     {single, []string{p("a", user, gcra(1)+","+common), p("a", user, gcra(1)+","+common)}, "DUPLICATE"},
+		"foreign partition":           {single, []string{p("a", user, `"partition":"tenant",`+gcra(1)+","+common)}, "BAD_PARTITION"},
+		"impossible numbers":          {single, []string{p("a", user, `"algorithm":{"type":"gcra","limit":0,"window":"1m","burst":1},`+common)}, "BAD_LIMIT"},
+		"zone of the machine":         {single, []string{p("a", user, `"algorithm":{"type":"fixed_window","limit":1,"calendar":"day","zone":"Local"},`+common)}, "BAD_LIMIT"},
+		"bad address":                 {single, []string{p("a", `{"ip":"1.2.3"}`, gcra(1)+","+common)}, "BAD_MATCH"},
+		"share without local":         {single, []string{p("a", user, gcra(1)+`,"profile":"standard","accounting":"atomic","on_failure":{"mode":"open","share":0.5}`)}, "BAD_VALUE"},
+		"unknown profile":             {single, []string{p("a", user, gcra(1)+`,"profile":"best","accounting":"atomic","on_failure":{"mode":"open"}`)}, "BAD_VALUE"},
 	} {
 		_, problems := compile(t, set(c.policies...), c.backend)
 		codes := map[string]bool{}

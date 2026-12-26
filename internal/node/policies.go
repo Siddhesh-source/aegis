@@ -59,8 +59,7 @@ func (n *Node) compile(document string, shadow int64) (namespace string, _ *deci
 	for i, b := range n.backends {
 		own[i] = resilience.Remember(n.gates[i].For(set.Namespace, b))
 	}
-	own = append(own, n.budgets.For(own[0]))
-	return set.Namespace, decision.New(compiled, own...), nil
+	return set.Namespace, decision.New(compiled, n.with(own, set.Namespace)...), nil
 }
 
 // files builds a release for each file of policies.

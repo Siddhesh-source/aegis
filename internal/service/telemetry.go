@@ -134,6 +134,12 @@ func (t *Telemetry) Budgets(b *lease.Budgets) {
 			Help: "Quota that was granted, and neither spent nor given back.", ConstLabels: kind}, func() float64 { return float64(b.Wasted()) }))
 }
 
+// Region shows what this node has lost of the budgets of its region.
+func (t *Telemetry) Region(r *lease.Region) {
+	t.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "seki_lease_wasted_tokens_total",
+		Help: "Quota that was granted, and neither spent nor given back.", ConstLabels: prometheus.Labels{"kind": "region"}}, func() float64 { return float64(r.Wasted()) }))
+}
+
 // Gate shows how a backend is kept from hurting callers.
 func (t *Telemetry) Gate(name string, g *resilience.Gate) {
 	show := func(metric, help string, now func() float64) {

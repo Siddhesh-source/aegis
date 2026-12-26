@@ -362,7 +362,7 @@ func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
 		if b.OnePartition() {
 			place += a.Key[:strings.Index(a.Key, "}")]
 		}
-		if b.Profile() == policy.Leased {
+		if b.Profile() == policy.Leased || b.Profile() == policy.Regional {
 			place += a.Key // each has its own budget
 		}
 		p := byPlace[place]
