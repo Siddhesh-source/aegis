@@ -65,6 +65,7 @@ type Limit struct {
 	At        time.Time // when the backend judged it, on its own clock
 	Degraded  bool      // the failure mode of the policy speaks, not its limit
 	New       bool      // it would have to start, and may not
+	Hot       bool      // this node is asked for it again and again
 }
 
 // Decision is the answer to a request.
@@ -85,7 +86,8 @@ type Engine struct {
 	backends map[policy.Profile]storage.Backend
 	local    *resilience.Local
 	fresh    *resilience.Budget // of new keys
-	shadows  chan struct{}      // places for shadow decisions
+	demand   *resilience.Demand
+	shadows  chan struct{} // places for shadow decisions
 }
 
 // maxLocal is how many keys one namespace can have in the memory of a node
@@ -108,7 +110,7 @@ func Offers(backends ...storage.Backend) policy.Backend {
 // backends.
 func New(p *policy.Compiled, backends ...storage.Backend) *Engine {
 	e := &Engine{policies: p, backends: map[policy.Profile]storage.Backend{}, local: resilience.NewLocal(maxLocal),
-		fresh: resilience.NewBudget(p.NewKeys()), shadows: make(chan struct{}, maxShadows)}
+		fresh: resilience.NewBudget(p.NewKeys()), demand: resilience.NewDemand(), shadows: make(chan struct{}, maxShadows)}
 	for _, b := range backends {
 		e.backends[b.Profile()] = b
 	}
@@ -205,8 +207,13 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 	}
 	e, counted, parts := p.engine, p.counted, p.parts
 	wait := e.fresh.Wait()
+	demand := make([]int64, len(counted))
 	for _, p := range parts {
 		p.request.Known = wait > 0
+		for i, m := range p.members {
+			demand[m] = e.demand.Seen(p.request.Counts[i].Key)
+			p.request.Demand = demand[m] // matters only for a budget, which is a part of its own
+		}
 	}
 	ask := func(part *part) {
 		if part.err = errOld; !p.old {
@@ -278,6 +285,9 @@ func (p *Plan) decide(ctx context.Context) (Decision, error) {
 				Remaining: a.Remaining, Retry: time.Duration(a.Retry) * time.Microsecond, Reset: time.Duration(a.Reset) * time.Microsecond, At: time.UnixMicro(a.At)}
 		}
 	}
+	for i := range d.Limits {
+		d.Limits[i].Hot = demand[i] >= resilience.Hot
+	}
 	d.Limits = slices.DeleteFunc(d.Limits, func(l Limit) bool { return l.Policy == "" })
 	return d, nil
 }
@@ -343,6 +353,9 @@ func (e *Engine) split(counted []policy.Applied, r Request) ([]*part, error) {
 		place := string(b.Profile())
 		if b.OnePartition() {
 			place += a.Key[:strings.Index(a.Key, "}")]
+		}
+		if b.Profile() == policy.Leased {
+			place += a.Key // each has its own budget
 		}
 		p := byPlace[place]
 		if p == nil {

@@ -330,3 +330,11 @@ All are maintained by their projects or foundations. `buf` generates code and is
 **Options:** one module; a second module with `replace`; a second module with a workspace.
 **Choice:** a second module in `sdk/go`, with the generated code of the protocol. `go.work` builds both together here. The server names a commit of the SDK in `go.mod`, not a `replace`, because `go install` refuses that.
 **Cost:** after a change of the protocol, the server has to name the new commit of the SDK.
+
+### D-053 · A budget is a decision that can be given back in part
+2026-12-26
+**Context:** quota leases need an identity, an end and fencing, on Redis and on PostgreSQL.
+**Options:** scripts and tables of their own with a rising number for each grant; the decision that exists, with its record.
+**Choice:** the second. A grant is one decision with the cost of the whole budget. Its record has a random name and lives as long as the budget. Giving back the rest is the return that exists, with a smaller cost.
+**Why:** nothing new counts, so all proofs of the algorithms still hold. A rising number protects a system that compares holders. Here only the backend looks, and it has forgotten the name.
+**Cost:** what a node returns to a limit that refills is worth less with every moment, because the limit has refilled meanwhile. So a crash and a quiet node waste up to one second of what the node needed.
