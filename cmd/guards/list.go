@@ -266,4 +266,8 @@ var guards = []guard{
 		"if !ours(at) {", "if !ours(at) && len(trusted) > 99 {", "TestAddress", "./sdk/go/limit"},
 	{"a refusal is never cached", "sdk/go/limit/http.go",
 		`w.Header().Set("Cache-Control", "no-store")`, "", "TestAnswers", "./sdk/go/limit"},
+	{"one descriptor of Envoy over its limit refuses all", "internal/service/envoy.go",
+		"s.Code, out.OverallCode = envoy.RateLimitResponse_OVER_LIMIT, envoy.RateLimitResponse_OVER_LIMIT", "s.Code = envoy.RateLimitResponse_OVER_LIMIT", "TestEnvoyFields", "./internal/node"},
+	{"Envoy cannot bring limits of its own", "internal/service/envoy.go",
+		"case d.GetLimit() != nil:", "case d.GetLimit() != nil && r == nil:", "TestEnvoyFields", "./internal/node"},
 }
