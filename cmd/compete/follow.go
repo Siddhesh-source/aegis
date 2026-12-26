@@ -7,6 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/Siddhesh-source/seki/internal/load"
 	"github.com/Siddhesh-source/seki/internal/rig"
 	pb "github.com/Siddhesh-source/seki/sdk/go/sekiv1"
@@ -79,6 +82,7 @@ type followed struct {
 	Best     string              `json:"best_fixed_limit"`
 	Services map[string]*service `json:"services"`
 	Shares   []float64           `json:"share_every_second"`
+	Lost     int                 `json:"lost_signals"` // the next one comes soon
 	Report   load.Report         `json:"report"`
 }
 
@@ -104,10 +108,15 @@ func follow(ctx context.Context, o options, n *rig.Nodes) (f followed, err error
 				case <-time.After(100 * time.Millisecond):
 				}
 				got, err := n.Signals[i%2].ReportSignal(n.Sign(ctx), &pb.ReportSignalRequest{PolicyId: "adaptive", Value: f.Services["adaptive"].signal()})
-				if err != nil && ctx.Err() == nil {
+				switch {
+				case ctx.Err() != nil:
+					return nil
+				case status.Code(err) == codes.Unavailable:
+					f.Lost++
+				case err != nil:
 					return err
 				}
-				if i%10 == 0 {
+				if i%10 == 0 && err == nil {
 					f.Shares = append(f.Shares, got.GetShare())
 				}
 			}
