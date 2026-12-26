@@ -83,6 +83,7 @@ type Profile string
 const (
 	Standard Profile = "standard"
 	Strict   Profile = "strict"
+	Leased   Profile = "leased"
 )
 
 // Accounting says how several limits are counted together.

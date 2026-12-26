@@ -96,6 +96,9 @@ type Request struct {
 	// for; it has no spaces. Both are empty for a request without an ID.
 	Record, Asks string
 
+	// Demand is how many such requests come in a second, if somebody counts.
+	Demand int64
+
 	// Keep is how long the record lives, a minute if not set. After that,
 	// nothing can be given back.
 	Keep time.Duration
@@ -125,7 +128,8 @@ type Answer struct {
 	Repeated bool // it was decided before, and nothing was counted now
 	Returned bool // it was counted before and given back
 	Limits   []Decision
-	Created  int64 // limits that had no state before
+	Created  int64  // limits that had no state before
+	Budget   uint64 // the budget of this node that has paid, or 0
 }
 
 // ErrConflict means that a request ID was used for a different request.
