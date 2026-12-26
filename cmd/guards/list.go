@@ -328,4 +328,6 @@ var guards = []guard{
 		"math.max(last, m[REFUSED], 1)", "last", "TestSeldom", "./internal/fair"},
 	{"who starts late is not taken for small", "internal/fair/fair.lua",
 		"math.max(0.1, 1 - m[LATE])", "1", "TestLateStart", "./internal/fair"},
+	{"the probe asks every node", "cmd/seki-probe/main.go",
+		"%len(clients)", "%1", "TestAllNodes", "./cmd/seki-probe"},
 }
