@@ -286,4 +286,8 @@ var guards = []guard{
 		"Own: true, Keep: Time,", "Own: true,", "TestLateNode", "./internal/lease"},
 	{"a quiet node gives back", "internal/lease/return.go",
 		"quiet || now.After", "quiet && now.IsZero() || now.After", "TestQuietNode", "./internal/lease"},
+	{"a sliding window is not leased", "internal/policy/validate.go",
+		"p.Profile == Leased && (c.limit", "p.Profile == Leased && c.limit.Count < 0 && (c.limit", "TestImpossiblePolicies", "./internal/policy"},
+	{"a node that stops gives its budgets back", "internal/node/node.go",
+		"	<-n.returned // each call has the timeout of its backend\n", "", "TestLeasedPolicy", "./internal/node"},
 }

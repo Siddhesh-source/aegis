@@ -15,6 +15,8 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | `leased` | Either, plus budgets on nodes | Within the stated wider bound | As its backend | Uses what it holds, then follows the failure mode | Hot keys |
 | `regional` | A budget for each region | Total holds; one region may refuse early | As its backend | Uses what the region holds | Several regions |
 
+`leased` needs compensated accounting, and works with fixed windows and with limits that refill. A sliding window cannot be leased: a budget is spent later than it was counted. Only keys with 20 requests in a second on one node get budgets. The others are exact, and so is a request with an ID.
+
 `strict` accepts only fail closed. Local fallback for a strict policy is a validation error.
 
 **Assumptions of `strict`:** commits wait for the standby, and only that standby is promoted. Seki refuses to start, and each decision fails, if PostgreSQL is not set up to wait. Without these, the profile promises nothing.
@@ -35,7 +37,7 @@ Every policy names one. A combination that the backend cannot honour is **refuse
 | Redis lost everything | One fresh limit for each key |
 | Local fallback | Sum of the shares given to the nodes and SDKs |
 | Fail open | No bound |
-| Quota leases, limits that refill | `b + r × (T + lease time)` |
+| Quota leases, limits that refill | `b + r × (T + 1 second)` |
 | Quota leases, windows | 0: a lease ends with its window |
 | A change of the policy | The larger of old and new limit, until all nodes have it |
 
@@ -89,7 +91,10 @@ A check timed out. It may or may not have counted.
 A holder of a lease (quota budget, region share or work in progress) may pause or lose its connection.
 
 - Budgets are **counted when granted.** A crash wastes quota; it cannot create any.
+- A budget lasts 1 second, or until its window ends. A node asks for what it needs in that time, at most half of the limit. What it has not used for 0.3 seconds goes back.
 - The holder starts its timer *before* asking, on its steady clock, and stops a margin early. The authority waits a margin longer. This assumes that clocks run at nearly the same speed (0.1% allowed), not that they agree on the time.
-- Each grant has a rising number (**fencing**). An older number can neither renew nor return anything.
+- Each budget has a name of its own, which the backend forgets when the budget ends. After that nobody can return it ([D-053](DECISIONS.md)). It is never renewed: a node asks for another one.
+- A place for work in progress has a rising number (**fencing**), because other systems have to compare holders.
 - After a restart, a node forgets its leases and asks again.
 - A process that freezes and wakes after its lease can still finish the one request it had already allowed. The bound includes that.
+- The steady clock of a virtual machine may stand still while the machine is paused. Such a node can spend a budget that is over. Do not pause machines that run nodes; stop the node first.
