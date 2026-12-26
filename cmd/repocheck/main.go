@@ -37,6 +37,9 @@ func run(args []string, in io.Reader) ([]string, error) {
 	case len(args) == 1 && args[0] == "message":
 		text, err := io.ReadAll(in)
 		return checkMessage(string(text)), err
+	case len(args) == 3 && args[0] == "proposal":
+		text, err := io.ReadAll(in)
+		return checkProposal(args[1], args[2], string(text)), err
 	case len(args) == 2 && args[0] == "regressions":
 		return checkRegressions(".", args[1])
 	case len(args) == 2 && args[0] == "size":
@@ -65,5 +68,5 @@ func run(args []string, in io.Reader) ([]string, error) {
 		}
 		return problems, nil
 	}
-	return nil, fmt.Errorf("usage: repocheck [commits <range> | size <base>...<head> | message | regressions <commit>]")
+	return nil, fmt.Errorf("usage: repocheck [commits <range> | size <base>...<head> | message | proposal <branch> <base> | regressions <commit>]")
 }

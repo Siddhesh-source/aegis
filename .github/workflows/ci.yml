@@ -1,7 +1,8 @@
 name: CI
 
 # Only on pull requests. A branch must be up to date with main before it is
-# merged, so main never holds code that has not passed here.
+# merged, so main never holds code that has not passed here. Stacked pull
+# requests, which go into another branch, pass the same checks.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited] # edited: the title is checked
@@ -35,11 +36,13 @@ jobs:
           go run ./cmd/repocheck commits "$BASE..$HEAD"
           go run ./cmd/repocheck size "$BASE...$HEAD"
           go run ./cmd/repocheck regressions "$BASE"
-      - name: Pull request title and text
+      - name: Pull request title, text and branches
         env:
+          FROM: ${{ github.head_ref }}
+          INTO: ${{ github.base_ref }}
           TITLE: ${{ github.event.pull_request.title }}
           TEXT: ${{ github.event.pull_request.body }}
-        run: printf '%s\n\n%s\n' "$TITLE" "$TEXT" | go run ./cmd/repocheck message
+        run: printf '%s\n\n%s\n' "$TITLE" "$TEXT" | go run ./cmd/repocheck proposal "$FROM" "$INTO"
 
   test:
     name: Test

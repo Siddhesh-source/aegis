@@ -43,6 +43,8 @@ var guards = []guard{
 		"added > maxAdded", "false", "TestCommitSize", ""},
 	{"a pull request is small enough to review", "cmd/repocheck/size.go",
 		"added+removed > maxChanged", "false", "TestPullRequestSize", ""},
+	{"a stacked pull request says so", "cmd/repocheck/message.go",
+		`base != "main" &&`, "false &&", "TestProposals", ""},
 	{"a clear regression blocks", repoFile,
 		"after < before*0.9", "after < before*0.5", "TestRegressionsBlock", ""},
 	{"a test without Docker fails", "internal/testenv/testenv.go",

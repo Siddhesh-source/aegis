@@ -31,6 +31,23 @@ func TestMessages(t *testing.T) {
 	}
 }
 
+func TestProposals(t *testing.T) {
+	for _, c := range []struct{ head, base, text, want string }{
+		{"feat/5-new-keys", "main", "Part of #5.", ""},
+		{"feat/5-share", "feat/5-new-keys", "Part of #5.\n\nStacked on #26", ""},
+		{"feat/5-share", "feat/5-new-keys", "Part of #5.", "Stacked on"},
+		{"feat/5-new-keys", "main", "Part of #55.", "issue #5"},
+		{"feat/new-keys", "main", "Part of #5.", "branch"},
+		{"feature/5-new-keys", "main", "Part of #5.", "branch"},
+		{"dependabot/go_modules/x-1.2", "main", "Bumps x.", ""},
+	} {
+		got := strings.Join(checkProposal(c.head, c.base, "feat: add it\n\n"+c.text), "\n")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
 func TestThisRepository(t *testing.T) {
 	problems, err := checkRepository("../..")
 	if err != nil {
