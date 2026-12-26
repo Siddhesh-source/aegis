@@ -5,6 +5,8 @@ Follows [Keep a Changelog](https://keepachangelog.com) and [Semantic Versioning]
 ## Unreleased
 
 ### Added
+- A control plane: versions of policies, shadow, canary, rollback, simulation, roles, an audit log, and `sekictl`.
+- `policy_version` in every decision, and `max_age` for policies.
 - Specification, design, guarantees, threat model and ten tickets for v1.
 - Checks for commit messages, documents, requirements and benchmark results.
 - Policies with precedence, exemptions and canonical addresses, and decisions over several limits at once.
